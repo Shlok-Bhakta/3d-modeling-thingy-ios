@@ -496,7 +496,6 @@ set(TOMLI_W_VERSION 1.2.0)
 # When this numpy version is bumped, please also change the limit value set for variable `install_requires`
 # in build_files/utils/make_bpy_wheel.py
 set(NUMPY_VERSION 2.3.4)
-set(NUMPY_SHORT_VERSION 2.3)
 set(NUMPY_URI https://github.com/numpy/numpy/releases/download/v${NUMPY_VERSION}/numpy-${NUMPY_VERSION}.tar.gz)
 set(NUMPY_HASH 8717ed1828a8a390c454c6636e91c46a)
 set(NUMPY_HASH_TYPE MD5)
@@ -652,7 +651,7 @@ set(FFMPEG_CPE "cpe:2.3:a:ffmpeg:ffmpeg:${FFMPEG_VERSION}:*:*:*:*:*:*:*")
 set(FFMPEG_NAME FFmpeg)
 set(FFMPEG_HOMEPAGE https://ffmpeg.org/)
 set(FFMPEG_LICENSE SPDX:LGPL-2.1-or-later)
-set(FFMPEG_COPYRIGHT "Copyright (c) 2000-2017 the FFMPEG developers")
+set(FFMPEG_COPYRIGHT "The FFmpeg contributors https://github.com/FFmpeg/FFmpeg/blob/master/CREDITS")
 
 set(FFTW_VERSION 3.3.10)
 set(FFTW_NAME FFTW)
@@ -666,15 +665,6 @@ set(FFTW_COPYRIGHT [=[
 Copyright (c) 2003, 2007-14 Matteo Frigo.
 Copyright (c) 2003, 2007-14 Massachusetts Institute of Technology
 ]=])
-
-set(ICONV_VERSION 1.16)
-set(ICONV_URI http://ftp.gnu.org/pub/gnu/libiconv/libiconv-${ICONV_VERSION}.tar.gz)
-set(ICONV_HASH 7d2a800b952942bb2880efb00cfd524c)
-set(ICONV_HASH_TYPE MD5)
-set(ICONV_FILE libiconv-${ICONV_VERSION}.tar.gz)
-set(ICONV_HOMEPAGE https://www.gnu.org/software/libiconv/)
-set(ICONV_LICENSE SPDX:LGPL-2.1-or-later)
-set(ICONV_COPYRIGHT "Copyright (C) 1998, 2022 Free Software Foundation, Inc.")
 
 set(SNDFILE_VERSION 1.2.2)
 set(SNDFILE_NAME libsndfile)
@@ -766,14 +756,14 @@ set(FLEXBISON_HASH 6b549d43e34ece0e8ed05af92daa31c4)
 set(FLEXBISON_HASH_TYPE MD5)
 set(FLEXBISON_FILE win_flex_bison-${FLEXBISON_VERSION}.zip)
 set(FLEXBISON_HOMEPAGE https://github.com/lexxmark/winflexbison)
-set(FLEXBISON_DEPSBUILDTIMEONLY "Blender ships the produced artifact, but doesn't ship/link with any binary")
+set(FLEXBISON_DEPSBUILDTIMEONLY "This utility is used at dependency build time, but isn't shipped nor used by Blender itself")
 
 set(FLEX_VERSION 2.6.4)
 set(FLEX_URI https://github.com/westes/flex/releases/download/v${FLEX_VERSION}/flex-${FLEX_VERSION}.tar.gz)
 set(FLEX_HASH 2882e3179748cc9f9c23ec593d6adc8d)
 set(FLEX_HASH_TYPE MD5)
 set(FLEX_FILE flex-${FLEX_VERSION}.tar.gz)
-set(FLEX_DEPSBUILDTIMEONLY "Blender ships the produced artifact, but doesn't ship/link with any binary")
+set(FLEX_DEPSBUILDTIMEONLY "This utility is used at dependency build time, but isn't shipped nor used by Blender itself")
 
 # Libraries to keep Python modules static on Linux.
 
@@ -809,10 +799,10 @@ set(LZMA_URI https://tukaani.org/xz/xz-${LZMA_VERSION}.tar.bz2)
 set(LZMA_HASH 5117f930900b341493827d63aa910ff5e011e0b994197c3b71c08a20228a42df)
 set(LZMA_HASH_TYPE SHA256)
 set(LZMA_FILE xz-${LZMA_VERSION}.tar.bz2)
-set(LZMA_NAME "XZ (LZMA)")
-set(LZMA_HOMEPAGE https://tukaani.org/xz/)
-set(LZMA_LICENSE SPDX:0BSD)
-set(LZMA_COPYRIGHT "Copyright (C) The XZ Utils authors and contributors")
+set(LZMA_NAME LZMA)
+set(LZMA_HOMEPAGE https://tukaani.org/lzma/)
+set(LZMA_LICENSE SPDX:GPL-3.0-or-later)
+set(LZMA_COPYRIGHT "Igor Pavlov, Ville Koskinen, Lasse Collin")
 
 # NOTE: Python's build has been modified to use our ssl version.
 set(SSL_VERSION 3.5.6)
@@ -893,7 +883,7 @@ set(NASM_HASH aded8b796c996a486a56e0515c83e414116decc3b184d88043480b32eb0a8589)
 set(NASM_HASH_TYPE SHA256)
 set(NASM_FILE nasm-${NASM_VERSION}.tar.gz)
 set(NASM_CPE "cpe:2.3:a:nasm:nasm:${NASM_VERSION}:*:*:*:*:*:*:*")
-set(NASM_DEPSBUILDTIMEONLY "Blender ships the produced artifact, but doesn't ship/link with any binary")
+set(NASM_DEPSBUILDTIMEONLY "This assembler is used at dependency build time, but isn't shipped nor used by Blender itself")
 
 set(XR_OPENXR_SDK_VERSION 1.1.53)
 set(XR_OPENXR_SDK_URI https://github.com/KhronosGroup/OpenXR-SDK/archive/release-${XR_OPENXR_SDK_VERSION}.tar.gz)
@@ -979,7 +969,7 @@ set(ISPC_URI https://github.com/ispc/ispc/archive/${ISPC_VERSION}.tar.gz)
 set(ISPC_HASH 97efadfb848ef585b8f02cebd9da93e7)
 set(ISPC_HASH_TYPE MD5)
 set(ISPC_FILE ispc-${ISPC_VERSION}.tar.gz)
-set(ISPC_DEPSBUILDTIMEONLY "Blender ships the produced artifact, but doesn't ship/link with any binary")
+set(ISPC_DEPSBUILDTIMEONLY "This compiler is used at dependency build time, but isn't shipped nor used by Blender itself")
 
 set(GMP_VERSION 6.3.0)
 set(GMP_URI https://gmplib.org/download/gmp/gmp-${GMP_VERSION}.tar.xz)
@@ -1303,7 +1293,12 @@ set(FRIBIDI_FILE fribidi-${FRIBIDI_VERSION}.tar.gz)
 set(FRIBIDI_CPE "cpe:2.3:a:gnu:fribidi:${FRIBIDI_VERSION}:*:*:*:*:*:*:*")
 set(FRIBIDI_HOMEPAGE https://github.com/fribidi/fribidi)
 set(FRIBIDI_LICENSE SPDX:LGPL-2.1-or-later)
-set(FRIBIDI_COPYRIGHT "Copyright (c) 2004-2012 Behdad Esfahbod, Dov Grobgeld, Roozbeh Pournader")
+set(FRIBIDI_COPYRIGHT [=[
+Behdad Esfahbod <behdad@gnu.org>,
+Dov Grobgeld <dov.grobgeld@gmail.com>,
+Roozbeh Pournader <roozbeh@gnu.org>,
+Khaled Hosny <khaledhosny@eglug.org>
+]=])
 
 set(HARFBUZZ_VERSION 10.0.1)
 set(HARFBUZZ_URI https://github.com/harfbuzz/harfbuzz/archive/refs/tags/${HARFBUZZ_VERSION}.tar.gz)

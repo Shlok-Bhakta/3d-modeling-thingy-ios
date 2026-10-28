@@ -26,8 +26,6 @@
 #  include "GHOST_SystemSDL.hh"
 #elif defined(WIN32)
 #  include "GHOST_SystemWin32.hh"
-#elif defined(GHOST_PLATFORM_SYSTEM_HEADER)
-#  include GHOST_PLATFORM_SYSTEM_HEADER
 #elif defined(__APPLE__)
 #  include "GHOST_SystemCocoa.hh"
 #endif
@@ -159,10 +157,6 @@ GHOST_TSuccess GHOST_ISystem::createSystem(bool verbose, [[maybe_unused]] bool b
     backends_attempted.push_back({"WIN32"});
     CLOG_INFO(&LOG, "Create Windows system");
     system_ = new GHOST_SystemWin32();
-#elif defined(GHOST_PLATFORM_SYSTEM_CLASS)
-    backends_attempted.push_back({GHOST_PLATFORM_SYSTEM_NAME});
-    CLOG_INFO(&LOG, "Create %s system", GHOST_PLATFORM_SYSTEM_NAME);
-    system_ = new GHOST_PLATFORM_SYSTEM_CLASS();
 #elif defined(__APPLE__)
     backends_attempted.push_back({"COCOA"});
     CLOG_INFO(&LOG, "Create Cocoa system");

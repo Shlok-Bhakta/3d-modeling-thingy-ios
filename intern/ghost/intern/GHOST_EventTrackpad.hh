@@ -31,9 +31,7 @@ class GHOST_EventTrackpad : public GHOST_Event {
                       int32_t y,
                       int32_t deltaX,
                       int32_t deltaY,
-                      bool isDirectionInverted,
-                      uint numFingers = 1,
-                      GHOST_TModifierKey modifierKey = GHOST_kModifierKeyNum)
+                      bool isDirectionInverted)
       : GHOST_Event(msec, GHOST_kEventTrackpad, window)
   {
     trackpad_event_data_.subtype = subtype;
@@ -42,8 +40,6 @@ class GHOST_EventTrackpad : public GHOST_Event {
     trackpad_event_data_.deltaX = deltaX;
     trackpad_event_data_.deltaY = deltaY;
     trackpad_event_data_.isDirectionInverted = isDirectionInverted;
-    trackpad_event_data_.numFingers = numFingers;
-    trackpad_event_data_.modifierKey = modifierKey;
     data_ = &trackpad_event_data_;
   }
 

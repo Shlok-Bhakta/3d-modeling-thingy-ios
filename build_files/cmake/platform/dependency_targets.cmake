@@ -141,9 +141,7 @@ target_link_libraries(bf_deps_png INTERFACE ${PNG_LIBRARIES})
 # Configure OpenImageIO
 
 add_library(bf::dependencies::openimageio ALIAS OpenImageIO::OpenImageIO)
-if(TARGET OpenImageIO::oiiotool)
-  get_target_property(OPENIMAGEIO_TOOL OpenImageIO::oiiotool LOCATION)
-endif()
+get_target_property(OPENIMAGEIO_TOOL OpenImageIO::oiiotool LOCATION)
 
 # -----------------------------------------------------------------------------
 # Configure USD

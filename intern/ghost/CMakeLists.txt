@@ -88,9 +88,13 @@ if(WITH_VULKAN_BACKEND)
 
     intern/GHOST_ContextVK.hh
   )
+  list(APPEND INC_SYS
+    PUBLIC ${VULKAN_INCLUDE_DIRS}
+  )
   list(APPEND LIB
     PUBLIC bf::dependencies::optional::vulkan
     PRIVATE bf::extern::vulkan_memory_allocator
+    PRIVATE bf::extern::volk
   )
 
   add_definitions(-DWITH_VULKAN_BACKEND)
@@ -151,25 +155,21 @@ elseif(WITH_GHOST_SDL)
     bf::dependencies::optional::sdl
   )
 elseif(APPLE AND NOT WITH_GHOST_X11)
-  if(GHOST_PLATFORM_CMAKE)
-    include("${GHOST_PLATFORM_CMAKE}")
-  else()
+  list(APPEND SRC
+    intern/GHOST_SystemCocoa.mm
+    intern/GHOST_WindowCocoa.mm
+
+    intern/GHOST_SystemCocoa.hh
+    intern/GHOST_WindowCocoa.hh
+    intern/GHOST_WindowViewCocoa.hh
+  )
+
+  if(WITH_INPUT_NDOF)
     list(APPEND SRC
-      intern/GHOST_SystemCocoa.mm
-      intern/GHOST_WindowCocoa.mm
+      intern/GHOST_NDOFManagerCocoa.mm
 
-      intern/GHOST_SystemCocoa.hh
-      intern/GHOST_WindowCocoa.hh
-      intern/GHOST_WindowViewCocoa.hh
+      intern/GHOST_NDOFManagerCocoa.hh
     )
-
-    if(WITH_INPUT_NDOF)
-      list(APPEND SRC
-        intern/GHOST_NDOFManagerCocoa.mm
-
-        intern/GHOST_NDOFManagerCocoa.hh
-      )
-    endif()
   endif()
 
 elseif(WITH_GHOST_X11 OR WITH_GHOST_WAYLAND)
@@ -313,7 +313,7 @@ elseif(WITH_GHOST_X11 OR WITH_GHOST_WAYLAND)
     # - `SRC`: appended with generated protocol source and header files.
     function(generate_protocol_bindings PROT_DEF)
       # File name without directory or extension (use for header name).
-      get_filename_component(_name ${PROT_DEF} NAME_WLE)
+      cmake_path(GET PROT_DEF STEM LAST_ONLY _name)
       add_custom_command(
         OUTPUT ${INC_DST}/${_name}-client-protocol.h
         COMMAND ${CMAKE_COMMAND} -E make_directory ${INC_DST}
@@ -484,7 +484,7 @@ if(UNIX AND NOT APPLE)
   endif()
 endif()
 
-if(APPLE AND NOT GHOST_PLATFORM_CMAKE)
+if(APPLE)
   if(WITH_METAL_BACKEND)
     list(APPEND SRC
       intern/GHOST_ContextMTL.mm
@@ -495,12 +495,10 @@ if(APPLE AND NOT GHOST_PLATFORM_CMAKE)
 endif()
 
 if(APPLE)
-  if(NOT GHOST_PLATFORM_CMAKE)
-    list(APPEND SRC
-      intern/GHOST_SystemPathsCocoa.hh
-      intern/GHOST_SystemPathsCocoa.mm
-    )
-  endif()
+  list(APPEND SRC
+    intern/GHOST_SystemPathsCocoa.hh
+    intern/GHOST_SystemPathsCocoa.mm
+  )
 
 elseif(UNIX)
   list(APPEND SRC

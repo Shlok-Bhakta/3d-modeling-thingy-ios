@@ -69,20 +69,16 @@ if(POLICY CMP0177)
 endif()
 
 # -----------------------------------------------------------------------------
-# Load Blender's Local Macros
-
-include(build_files/cmake/macros.cmake)
-
-# -----------------------------------------------------------------------------
 # Initialize Project
-
-blender_project_hack_pre()
 
 project(Blender)
 
-blender_project_hack_post()
-
 enable_testing()
+
+# -----------------------------------------------------------------------------
+# Load Blender's Local Macros
+
+include(build_files/cmake/macros.cmake)
 
 # There are some circumstances where the git checkout doesn't grab
 # the files from LFS but produces small pointer files. The build system
@@ -1270,11 +1266,7 @@ endif()
 
 # Apple
 if(APPLE)
-  if(BLENDER_PLATFORM_XCODE_CMAKE)
-    include("${BLENDER_PLATFORM_XCODE_CMAKE}")
-  else()
-    include(platform_apple_xcode)
-  endif()
+  include(platform_apple_xcode)
 
   option(WITH_LEGACY_MACOS_X64_LINKER "\
 Use legacy macOS linker on x64 platform. Minutes slower, but emits fewer warnings."
