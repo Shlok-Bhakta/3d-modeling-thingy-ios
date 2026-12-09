@@ -49,13 +49,35 @@ class GhostFileAccessTests(unittest.TestCase):
 
         self.assertNotIn("updateFileAccessControls", set_title)
 
-    def test_control_is_a_small_circle_immediately_left_of_close(self) -> None:
+    def test_control_is_a_small_circle_stacked_above_close(self) -> None:
         access_source = ACCESS_SOURCE.read_text()
 
         self.assertIn("glassButtonConfiguration", access_source)
         self.assertIn("constraintEqualToConstant:44.0f", access_source)
-        self.assertIn("constraintEqualToAnchor:close_button.leadingAnchor", access_source)
-        self.assertIn("constraintEqualToAnchor:close_button.centerYAnchor", access_source)
+        # A wider, titled button covers the file browser's search and display controls.
+        self.assertNotIn("configuration.title", access_source)
+        self.assertIn('accessibilityLabel = @"Add Folder"', access_source)
+        self.assertIn("constraintEqualToAnchor:close_button.topAnchor", access_source)
+        self.assertIn("constraintEqualToAnchor:close_button.centerXAnchor", access_source)
+        # Beside a top-right close button it covered the browser's filter and settings toggles.
+        self.assertNotIn("constraintEqualToAnchor:close_button.leadingAnchor", access_source)
+
+    def test_file_browser_close_button_moves_to_the_bottom_left(self) -> None:
+        window_source = WINDOW_SOURCE.read_text()
+        update = window_source[
+            window_source.index("- (void)updateFileAccessControls\n{") : window_source.index(
+                "- (void)registerModifierBelt\n{"
+            )
+        ]
+
+        self.assertIn("placeCloseWindowButtonInFileBrowser:file_access_controls != nil", update)
+        self.assertIn("close_window_button.bottomAnchor constraintEqualToAnchor:safe_area.bottomAnchor",
+                      window_source)
+        self.assertIn("close_window_button.leadingAnchor constraintEqualToAnchor:safe_area.leadingAnchor",
+                      window_source)
+        # Other child windows keep the top-right close button.
+        self.assertIn("close_window_button.topAnchor constraintEqualToAnchor:safe_area.topAnchor",
+                      window_source)
 
     def test_control_uses_an_explicit_single_directory_access_picker(self) -> None:
         access_source = ACCESS_SOURCE.read_text()

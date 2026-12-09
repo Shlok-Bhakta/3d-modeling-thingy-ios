@@ -24,7 +24,8 @@ such as `Command-S` to save or `Command-Z` to undo, and Ctrl still works too.
 Keymaps and settings copied from a Mac keep their Command shortcuts.
 
 Press `Command-W` to close a secondary window, such as a file browser or
-render view. You can also use the close button at the top right.
+render view. You can also use the close button at the top right, or at the
+bottom left in a file browser.
 
 ## Typing into fields
 

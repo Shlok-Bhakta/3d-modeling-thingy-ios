@@ -57,8 +57,12 @@ static os_log_t GHOST_IOS_file_access_log()
   picker_is_presented_ = NO;
   button_ = [[UIButton buttonWithType:UIButtonTypeSystem] retain];
   button_.translatesAutoresizingMaskIntoConstraints = NO;
-  button_.accessibilityLabel = @"Add file location";
-  button_.accessibilityHint = @"Choose a folder that Blender can access";
+  /* The picker only accepts folders, so name the button for what it adds. People who expected to
+   * pick a file to import found everything greyed out. The gesture guide says the same. */
+  button_.accessibilityLabel = @"Add Folder";
+  button_.toolTip = @"Add Folder";
+  button_.accessibilityHint = @"Choose a folder in the Files app so Blender can open and save "
+                              @"files there";
   button_.accessibilityIdentifier = @"blender_file_browser_add_location";
   button_.tintColor = UIColor.whiteColor;
 
@@ -89,8 +93,10 @@ static os_log_t GHOST_IOS_file_access_log()
   [NSLayoutConstraint activateConstraints:@[
     [button_.widthAnchor constraintEqualToConstant:44.0f],
     [button_.heightAnchor constraintEqualToConstant:44.0f],
-    [button_.centerYAnchor constraintEqualToAnchor:close_button.centerYAnchor],
-    [button_.trailingAnchor constraintEqualToAnchor:close_button.leadingAnchor constant:-8.0f],
+    /* Stacked above the close button in the bottom-left corner, clear of the file browser's
+     * header toggles, file list and Cancel/Open row. */
+    [button_.centerXAnchor constraintEqualToAnchor:close_button.centerXAnchor],
+    [button_.bottomAnchor constraintEqualToAnchor:close_button.topAnchor constant:-8.0f],
   ]];
 
   return self;
