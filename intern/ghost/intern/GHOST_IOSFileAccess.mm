@@ -93,8 +93,10 @@ static os_log_t GHOST_IOS_file_access_log()
   [NSLayoutConstraint activateConstraints:@[
     [button_.widthAnchor constraintEqualToConstant:44.0f],
     [button_.heightAnchor constraintEqualToConstant:44.0f],
-    [button_.centerYAnchor constraintEqualToAnchor:close_button.centerYAnchor],
-    [button_.trailingAnchor constraintEqualToAnchor:close_button.leadingAnchor constant:-8.0f],
+    /* Stacked above the close button in the bottom-left corner, clear of the file browser's
+     * header toggles, file list and Cancel/Open row. */
+    [button_.centerXAnchor constraintEqualToAnchor:close_button.centerXAnchor],
+    [button_.bottomAnchor constraintEqualToAnchor:close_button.topAnchor constant:-8.0f],
   ]];
 
   return self;

@@ -55,7 +55,7 @@ The app needs your permission before it can use a folder outside its own
 storage.
 
 1. Open the app's file browser.
-2. Tap the folder-plus button beside the close button.
+2. Tap the folder-plus button in the bottom-left corner, above the close button.
 3. Choose a folder in Files and tap **Open**.
 4. Look under **System** in the app's file browser for that folder.
 
@@ -63,7 +63,7 @@ The app remembers the folder after you close the app. Adding it again shouldn't
 create a duplicate. Cloud providers can take a moment to respond, so wait for
 the Files picker to finish.
 
-![The folder access button beside the close button in the app's file browser](/3d-modeling-thingy-ios/files/external-folder.webp)
+![The folder access button in the app's file browser](/3d-modeling-thingy-ios/files/external-folder.webp)
 
 ### Open a project from a network share
 
@@ -81,4 +81,5 @@ changing its permissions, or signing the app with a different account.
 
 The file browser, render display, and Preferences can open in separate
 windows. Close one with the round button at the top right, or press
-`Command-W` on a keyboard.
+`Command-W` on a keyboard. In the file browser, the close button is in the
+bottom-left corner, so it stays clear of the browser's own controls.

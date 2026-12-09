@@ -392,6 +392,7 @@ typedef struct UserInputEvent {
 
   /* Native controls for Blender child windows. */
   UIButton *close_window_button;
+  NSArray<NSLayoutConstraint *> *close_window_corner_constraints;
   NSObject *file_access_controls;
   NSObject *file_drop;
 
@@ -632,6 +633,7 @@ static bool modifierForKey(const GHOST_TKey key, GHOST_TModifierKey &modifier)
   toolbar_enabled = true;
   toolbar = nil;
   close_window_button = nil;
+  close_window_corner_constraints = nil;
   file_access_controls = nil;
   file_drop = nil;
   modifier_belt = nil;
@@ -672,6 +674,8 @@ static bool modifierForKey(const GHOST_TKey key, GHOST_TModifierKey &modifier)
     [close_window_button release];
     close_window_button = nil;
   }
+  [close_window_corner_constraints release];
+  close_window_corner_constraints = nil;
 
   [self releaseGestureRecognizer:tap_gesture_recognizer fromView:input_view];
   [self releaseGestureRecognizer:double_tap_drag_gesture_recognizer fromView:input_view];
@@ -783,16 +787,45 @@ static bool modifierForKey(const GHOST_TKey key, GHOST_TModifierKey &modifier)
                 forControlEvents:UIControlEventTouchUpInside];
   [input_view addSubview:close_window_button];
 
-  UILayoutGuide *safe_area = input_view.safeAreaLayoutGuide;
   [NSLayoutConstraint activateConstraints:@[
     [close_window_button.widthAnchor constraintEqualToConstant:44.0f],
     [close_window_button.heightAnchor constraintEqualToConstant:44.0f],
-    [close_window_button.topAnchor constraintEqualToAnchor:safe_area.topAnchor constant:8.0f],
-    [close_window_button.trailingAnchor constraintEqualToAnchor:safe_area.trailingAnchor
-                                                        constant:-8.0f],
   ]];
 
   [self updateFileAccessControls];
+}
+
+/**
+ * Child windows keep the close button in the top-right corner. The file browser's top-right holds
+ * its filter and settings toggles, so there the close button sits in the bottom-left corner, over
+ * the empty end of the scrolling sidebar.
+ */
+- (void)placeCloseWindowButtonInFileBrowser:(BOOL)file_browser
+{
+  if (close_window_button == nil || close_window_button.superview == nil) {
+    return;
+  }
+  if (close_window_corner_constraints != nil) {
+    [NSLayoutConstraint deactivateConstraints:close_window_corner_constraints];
+    [close_window_corner_constraints release];
+  }
+  UILayoutGuide *safe_area = close_window_button.superview.safeAreaLayoutGuide;
+  NSArray<NSLayoutConstraint *> *constraints =
+      file_browser ?
+          @[
+            [close_window_button.bottomAnchor constraintEqualToAnchor:safe_area.bottomAnchor
+                                                             constant:-8.0f],
+            [close_window_button.leadingAnchor constraintEqualToAnchor:safe_area.leadingAnchor
+                                                              constant:8.0f],
+          ] :
+          @[
+            [close_window_button.topAnchor constraintEqualToAnchor:safe_area.topAnchor
+                                                          constant:8.0f],
+            [close_window_button.trailingAnchor constraintEqualToAnchor:safe_area.trailingAnchor
+                                                               constant:-8.0f],
+          ];
+  close_window_corner_constraints = [constraints retain];
+  [NSLayoutConstraint activateConstraints:close_window_corner_constraints];
 }
 
 - (void)updateFileAccessControls
@@ -807,6 +840,7 @@ static bool modifierForKey(const GHOST_TKey key, GHOST_TModifierKey &modifier)
                                                             window->rootWindow.rootViewController,
                                                             close_window_button,
                                                             window->getTitle().c_str());
+  [self placeCloseWindowButtonInFileBrowser:file_access_controls != nil];
 }
 
 - (void)registerModifierBelt

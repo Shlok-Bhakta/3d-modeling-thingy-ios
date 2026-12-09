@@ -171,5 +171,67 @@ class FlowAndProbeTests(unittest.TestCase):
         self.assertIn("a%20b.blend", MODULE.file_url(Path("/tmp/a b.blend")))
 
 
+class ButtonPlacementTests(unittest.TestCase):
+    SCREEN = (1000.0, 750.0)
+    WINDOW = (2000.0, 1500.0)
+    # Blender file browser regions in window pixels, origin bottom-left.
+    REGIONS = [
+        {"type": "TOOLS", "x": 0, "y": 0, "width": 430, "height": 1500},
+        {"type": "UI", "x": 430, "y": 1430, "width": 1570, "height": 70},
+        {"type": "WINDOW", "x": 430, "y": 90, "width": 1570, "height": 1340},
+        {"type": "EXECUTE", "x": 430, "y": 0, "width": 1570, "height": 90},
+        {"type": "TOOL_PROPS", "x": 2000, "y": 0, "width": 1, "height": 1500},
+    ]
+
+    def hierarchy(self, elements):
+        children = [{"attributes": {"resource-id": "", "bounds": "[0,0][1000,750]"}}]
+        for identifier, (left, top, right, bottom) in elements.items():
+            children.append({"attributes": {"resource-id": identifier,
+                                            "bounds": f"[{left},{top}][{right},{bottom}]"}})
+        return {"attributes": {}, "children": children}
+
+    def test_bounds_and_screen_come_from_the_maestro_hierarchy(self):
+        hierarchy = self.hierarchy({MODULE.CLOSE_BUTTON_ID: (948, 8, 992, 52)})
+        found, screen = MODULE.element_bounds(hierarchy, (MODULE.CLOSE_BUTTON_ID,))
+        self.assertEqual(found, {MODULE.CLOSE_BUTTON_ID: (948.0, 8.0, 992.0, 52.0)})
+        self.assertEqual(screen, self.SCREEN)
+
+    def test_points_map_to_bottom_left_window_pixels(self):
+        self.assertEqual(MODULE.to_window_pixels((8, 698, 52, 742), self.SCREEN, self.WINDOW),
+                         (16.0, 16.0, 104.0, 104.0))
+
+    def test_top_right_buttons_cover_the_browser_top_bar(self):
+        buttons = {MODULE.CLOSE_BUTTON_ID: (948, 8, 992, 52),
+                   MODULE.ADD_LOCATION_BUTTON_ID: (896, 8, 940, 52)}
+        problems = MODULE.evaluate_button_placement(buttons, self.SCREEN, self.WINDOW, self.REGIONS)
+        self.assertIn(f"{MODULE.CLOSE_BUTTON_ID} covers the file browser's UI region", problems)
+        self.assertIn(f"{MODULE.ADD_LOCATION_BUTTON_ID} covers the file browser's UI region", problems)
+
+    def test_bottom_left_buttons_over_the_sidebar_pass(self):
+        buttons = {MODULE.CLOSE_BUTTON_ID: (8, 698, 52, 742),
+                   MODULE.ADD_LOCATION_BUTTON_ID: (8, 646, 52, 690)}
+        self.assertEqual(
+            MODULE.evaluate_button_placement(buttons, self.SCREEN, self.WINDOW, self.REGIONS), [])
+
+    def test_missing_buttons_and_the_execute_row_are_reported(self):
+        buttons = {MODULE.CLOSE_BUTTON_ID: (300, 700, 344, 744)}
+        problems = MODULE.evaluate_button_placement(buttons, self.SCREEN, self.WINDOW, self.REGIONS)
+        self.assertIn(f"{MODULE.ADD_LOCATION_BUTTON_ID} is not on screen in the file browser", problems)
+        self.assertIn(f"{MODULE.CLOSE_BUTTON_ID} covers the file browser's EXECUTE region", problems)
+
+    def test_preferences_close_must_stay_top_right(self):
+        self.assertEqual(MODULE.evaluate_close_corner(
+            {MODULE.CLOSE_BUTTON_ID: (948, 8, 992, 52)}, self.SCREEN), [])
+        self.assertEqual(MODULE.evaluate_close_corner(
+            {MODULE.CLOSE_BUTTON_ID: (8, 698, 52, 742)}, self.SCREEN),
+            ["the Preferences close button left the top-right corner"])
+        self.assertEqual(MODULE.evaluate_close_corner({}, self.SCREEN),
+                         ["the Preferences window has no close button"])
+
+    def test_regions_query_is_valid_python(self):
+        compile(MODULE.REGIONS_QUERY, "regions", "exec")
+        self.assertIn("button-placement", MODULE.CHECKS)
+
+
 if __name__ == "__main__":
     unittest.main()

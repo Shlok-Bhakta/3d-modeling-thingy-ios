@@ -19,6 +19,10 @@ render:         F12 with EEVEE and Cycles, then close the render window with its
 open-document:  open a .blend from Files by tapping it in the Files app, and through
                 `simctl openurl` with the app cold and warm. The app must stay alive and
                 load the document.
+button-placement: open the FBX import browser. The native Add Folder and close buttons must
+                not cover the browser's top bar, file list or Cancel/Open row, and the close
+                button must still close the window. Preferences keeps its close button in
+                the top-right corner.
 
 A startup script inside the app's user config exposes a small command channel, so the
 app keeps its normal preferences. The script removes that probe when it finishes.
@@ -36,7 +40,7 @@ import subprocess
 import time
 
 
-CHECKS = ("import-picker", "blend-compat", "save", "render", "open-document")
+CHECKS = ("import-picker", "blend-compat", "save", "render", "open-document", "button-placement")
 ADD_LOCATION_BUTTON_ID = "blender_file_browser_add_location"
 ADD_LOCATION_TITLE = "Add Folder"
 CLOSE_BUTTON_ID = "blender_child_window_close"
@@ -265,6 +269,71 @@ def evaluate_picker(labeled: bool, after_fbx_tap: list[str], after_blend_tap: li
     if any(Path(entry) == blend_path for entry in after_blend_tap):
         problems.append(f"the folder picker accepted a .blend and listed it as a folder: {blend_path}")
     return problems
+
+
+def element_bounds(hierarchy: dict, identifiers: tuple[str, ...]
+                   ) -> tuple[dict[str, tuple[float, float, float, float]], tuple[float, float]]:
+    """Return the UIKit bounds of the named elements and the screen size, both in points."""
+    found: dict[str, tuple[float, float, float, float]] = {}
+    screen = [0.0, 0.0]
+
+    def visit(node: dict) -> None:
+        attributes = node.get("attributes", {})
+        bounds = attributes.get("bounds", "")
+        numbers = [float(n) for n in bounds.replace("][", ",").strip("[]").split(",") if n]
+        if len(numbers) == 4:
+            screen[0] = max(screen[0], numbers[2])
+            screen[1] = max(screen[1], numbers[3])
+            identifier = attributes.get("resource-id", "")
+            if identifier in identifiers and numbers[2] > numbers[0] and numbers[3] > numbers[1]:
+                found[identifier] = (numbers[0], numbers[1], numbers[2], numbers[3])
+        for child in node.get("children", []):
+            visit(child)
+
+    visit(hierarchy)
+    return found, (screen[0], screen[1])
+
+
+def to_window_pixels(bounds: tuple[float, float, float, float], screen: tuple[float, float],
+                     window: tuple[float, float]) -> tuple[float, float, float, float]:
+    """Map top-left UIKit points to Blender's bottom-left window pixels as (xmin, ymin, xmax, ymax)."""
+    scale_x = window[0] / screen[0]
+    scale_y = window[1] / screen[1]
+    left, top, right, bottom = bounds
+    return (left * scale_x, window[1] - bottom * scale_y, right * scale_x, window[1] - top * scale_y)
+
+
+def evaluate_button_placement(buttons: dict[str, tuple[float, float, float, float]],
+                              screen: tuple[float, float], window: tuple[float, float],
+                              regions: list[dict]) -> list[str]:
+    """The file browser's native buttons may only sit over its scrolling left sidebar."""
+    problems = []
+    for identifier in (ADD_LOCATION_BUTTON_ID, CLOSE_BUTTON_ID):
+        if identifier not in buttons:
+            problems.append(f"{identifier} is not on screen in the file browser")
+    for identifier, bounds in sorted(buttons.items()):
+        xmin, ymin, xmax, ymax = to_window_pixels(bounds, screen, window)
+        for region in regions:
+            if region["type"] == "TOOLS" or region["width"] <= 1 or region["height"] <= 1:
+                continue
+            overlap_x = min(xmax, region["x"] + region["width"]) - max(xmin, region["x"])
+            overlap_y = min(ymax, region["y"] + region["height"]) - max(ymin, region["y"])
+            if overlap_x > 0 and overlap_y > 0:
+                problems.append(f"{identifier} covers the file browser's {region['type']} region")
+    return problems
+
+
+def evaluate_close_corner(buttons: dict[str, tuple[float, float, float, float]],
+                          screen: tuple[float, float]) -> list[str]:
+    """Windows other than the file browser keep the close button in the top-right corner."""
+    bounds = buttons.get(CLOSE_BUTTON_ID)
+    if bounds is None:
+        return ["the Preferences window has no close button"]
+    center_x = (bounds[0] + bounds[2]) / 2
+    center_y = (bounds[1] + bounds[3]) / 2
+    if center_x < screen[0] * 0.75 or center_y > screen[1] * 0.25:
+        return ["the Preferences close button left the top-right corner"]
+    return []
 
 
 def evaluate_document_open(before: dict, after: dict, expected: Path, label: str) -> list[str]:
@@ -637,6 +706,55 @@ def check_open_document(session: Session) -> dict:
     return {"results": results, "crash_reports": new_crashes, "problems": problems}
 
 
+# Region.x and Region.y are already relative to the window's bottom-left corner.
+REGIONS_QUERY = FILE_BROWSER_CONTEXT + \
+    'result["window"] = [win.width, win.height]\n' \
+    'result["regions"] = [{"type": r.type, "x": r.x, "y": r.y, ' \
+    '"width": r.width, "height": r.height} for r in area.regions]\n'
+
+
+def check_button_placement(session: Session) -> dict:
+    session.launch()
+    session.command('bpy.ops.wm.read_homefile()\n' + VIEW3D_CONTEXT + '''with bpy.context.temp_override(window=win, area=area):
+    result["invoke"] = sorted(bpy.ops.import_scene.fbx("INVOKE_DEFAULT"))
+''')
+    session.maestro("placement-browser", f'''- extendedWaitUntil:
+    visible:
+      id: {ADD_LOCATION_BUTTON_ID}
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: file-browser-buttons
+''')
+    session.wait_ticks(5)
+    layout = session.command(REGIONS_QUERY)
+    hierarchy = json.loads(run("maestro", "--device", session.udid, "hierarchy").stdout)
+    buttons, screen = element_bounds(hierarchy, (ADD_LOCATION_BUTTON_ID, CLOSE_BUTTON_ID))
+    problems = evaluate_button_placement(buttons, screen, tuple(layout["window"]), layout["regions"])
+    closed = session.maestro("placement-close", close_flow())
+    if not closed or len(session.wait_ticks(5).get("windows", [])) != 1:
+        problems.append("the file browser's close button did not close the window")
+
+    session.command(VIEW3D_CONTEXT + '''with bpy.context.temp_override(window=win, area=area):
+    result["prefs"] = sorted(bpy.ops.screen.userpref_show("INVOKE_DEFAULT"))
+''')
+    session.maestro("placement-preferences", f'''- extendedWaitUntil:
+    visible:
+      id: {CLOSE_BUTTON_ID}
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: preferences-close
+''')
+    prefs_hierarchy = json.loads(run("maestro", "--device", session.udid, "hierarchy").stdout)
+    prefs_buttons, prefs_screen = element_bounds(prefs_hierarchy, (ADD_LOCATION_BUTTON_ID, CLOSE_BUTTON_ID))
+    problems += evaluate_close_corner(prefs_buttons, prefs_screen)
+    if ADD_LOCATION_BUTTON_ID in prefs_buttons:
+        problems.append("the Add Folder button appeared outside the file browser")
+    session.maestro("placement-preferences-close", close_flow())
+    session.terminate()
+    return {"screen": screen, "window": layout["window"], "regions": layout["regions"],
+            "buttons": buttons, "preferences_buttons": prefs_buttons, "problems": problems}
+
+
 def create_assets(session: Session) -> tuple[Path, list[Path]]:
     """Make the shared document and importable assets with the app itself."""
     folder = session.container / "Documents" / "feedback-assets"
@@ -692,6 +810,8 @@ def main() -> int:
                 report[check] = check_save(session)
             elif check == "render":
                 report[check] = check_render(session, args.render_cycles)
+            elif check == "button-placement":
+                report[check] = check_button_placement(session)
             else:
                 report[check] = check_open_document(session)
             status = "FAIL" if report[check]["problems"] else "PASS"
