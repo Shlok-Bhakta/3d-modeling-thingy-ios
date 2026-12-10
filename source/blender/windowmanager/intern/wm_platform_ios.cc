@@ -2,15 +2,56 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 
+#include "BKE_appdir.hh"
+#include "BKE_blendfile.hh"
 #include "BKE_context.hh"
+#include "BKE_global.hh"
+#include "BLI_fileops.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_string.hh"
 #include "BLI_utildefines.hh"
 #include "BPY_extern_run.hh"
+#include "DNA_userdef_types.h"
+
+#include <optional>
+#include <string>
 
 namespace blender {
 
-void wm_init_ios_cycles_smoke(bContext *C)
+/**
+ * iPadOS scrolls naturally unless the user turns that off, and UIKit does not say which it uses.
+ * Touchpad Scroll Direction defaults to Traditional, which reverses trackpad orbit and panning on
+ * most iPads. Switch it to Natural once, then keep whatever the user picks afterwards.
+ *
+ * iOS usually ends Blender without a normal quit, so preferences are not saved on exit. Save
+ * now, and only mark the change as done once the preferences are on disk.
+ */
+static void wm_init_ios_trackpad_scroll_direction()
+{
+  const std::optional<std::string> config_dir = BKE_appdir_folder_id_create(BLENDER_USER_CONFIG,
+                                                                            nullptr);
+  if (!config_dir) {
+    return;
+  }
+  char marker[FILE_MAX];
+  BLI_path_join(marker, sizeof(marker), config_dir->c_str(), "ios_trackpad_scroll_direction");
+  if (BLI_exists(marker)) {
+    return;
+  }
+  if (U.trackpad_scroll_direction != USER_TRACKPAD_SCROLL_DIR_NATURAL) {
+    U.trackpad_scroll_direction = USER_TRACKPAD_SCROLL_DIR_NATURAL;
+    /* Factory startup must not overwrite the saved preferences. */
+    if (G.background || (G.f & G_FLAG_USERPREF_NO_SAVE_ON_EXIT)) {
+      return;
+    }
+    if (!BKE_blendfile_userdef_write_all(nullptr)) {
+      return;
+    }
+  }
+  BLI_file_touch(marker);
+}
+
+static void wm_init_ios_cycles_smoke(bContext *C)
 {
   const char *requested_device = BLI_getenv("BLENDER_IOS_CYCLES_SMOKE");
   if (requested_device == nullptr) {
@@ -103,6 +144,12 @@ void wm_init_ios_cycles_smoke(bContext *C)
   else {
     fprintf(stderr, "BLENDER_IOS_CYCLES_FAILED\n");
   }
+}
+
+void wm_init_ios_after_homefile(bContext *C)
+{
+  wm_init_ios_trackpad_scroll_direction();
+  wm_init_ios_cycles_smoke(C);
 }
 
 }  // namespace blender

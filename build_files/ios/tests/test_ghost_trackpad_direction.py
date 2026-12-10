@@ -25,6 +25,8 @@ WINDOW_SOURCE = GHOST_INTERN / "GHOST_WindowIOS.mm"
 SYSTEM_SOURCE = GHOST_INTERN / "GHOST_SystemIOS.mm"
 COCOA_SOURCE = GHOST_INTERN / "GHOST_SystemCocoa.mm"
 EVENT_SYSTEM = REPOSITORY / "source" / "blender" / "windowmanager" / "intern" / "wm_event_system.cc"
+WM_PLATFORM = REPOSITORY / "source" / "blender" / "windowmanager" / "intern" / "wm_platform_ios.cc"
+WM_PLATFORM_CMAKE = REPOSITORY / "build_files" / "ios" / "cmake" / "windowmanager_ios.cmake"
 
 
 def run_event_harness(test: unittest.TestCase, body: str) -> None:
@@ -129,6 +131,43 @@ class TrackpadDirectionWiringTests(unittest.TestCase):
             self.assertRegex(case(name), r"GHOST_kModifierKey\w+,\s*true\)\);", name)
         # A hardware trackpad or mouse scroll uses the preference.
         self.assertNotIn("GHOST_kModifierKey", case("POINTER_SCROLL"))
+
+
+class TrackpadDirectionDefaultTests(unittest.TestCase):
+    """iPadOS scrolls naturally by default, but Blender's preference defaults to Traditional.
+
+    A second TestFlight tester reported that trackpad orbit turned the wrong way once the
+    preference started to apply. Saved preferences already hold Traditional, so changing the
+    factory default alone would not reach them. Switch every install to Natural once, save that
+    right away because iOS rarely quits Blender normally, and then respect the user's choice.
+    """
+
+    def test_startup_runs_the_ios_preference_hook(self) -> None:
+        self.assertIn(
+            "-DBLENDER_PLATFORM_INIT_AFTER_HOMEFILE=wm_init_ios_after_homefile",
+            WM_PLATFORM_CMAKE.read_text(),
+        )
+        hook = method(WM_PLATFORM.read_text(), "void wm_init_ios_after_homefile(bContext *C)\n{")
+        self.assertIn("wm_init_ios_trackpad_scroll_direction();", hook)
+        self.assertIn("wm_init_ios_cycles_smoke(C);", hook)
+
+    def test_preference_switches_to_natural_once_and_is_saved(self) -> None:
+        body = method(WM_PLATFORM.read_text(),
+                      "static void wm_init_ios_trackpad_scroll_direction()\n{")
+        marked = body.index("BLI_exists(marker)")
+        natural = body.index("U.trackpad_scroll_direction = USER_TRACKPAD_SCROLL_DIR_NATURAL;")
+        saved = body.index("BKE_blendfile_userdef_write_all(nullptr)")
+        touched = body.index("BLI_file_touch(marker)")
+        # A marked install keeps the user's choice. The marker is only written once the
+        # preference is on disk, so a failed save tries again on the next launch.
+        self.assertLess(marked, natural)
+        self.assertLess(natural, saved)
+        self.assertLess(saved, touched)
+        self.assertIn("return;", body[marked:natural])
+        # Factory startup, used by the simulator tests, must leave the saved preferences alone.
+        guard = body.index("G_FLAG_USERPREF_NO_SAVE_ON_EXIT")
+        self.assertLess(natural, guard)
+        self.assertLess(guard, saved)
 
 
 if __name__ == "__main__":

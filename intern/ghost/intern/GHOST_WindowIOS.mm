@@ -16,6 +16,7 @@
 #include "GHOST_IOSModifierLatch.hh"
 #include "GHOST_IOSOnboarding.hh"
 #include "GHOST_IOSPencilContact.hh"
+#include "GHOST_IOSTrackpadPinch.hh"
 #include "GHOST_IOSVirtualPointer.hh"
 #include "GHOST_SystemIOS.hh"
 
@@ -370,6 +371,8 @@ typedef struct UserInputEvent {
   UITouch *current_pencil_touch;
   GHOST_TabletData tablet_data;
   GHOST_IOSPencilContact pencil_contact;
+  GHOST_IOSTrackpadPinch trackpad_pinch;
+  bool zoom_from_trackpad;
 
   /* Keyboard handling. */
   UITextField *text_field;
@@ -1278,7 +1281,9 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
               action:@selector(handleZoom:)];
   zoom_gesture_recognizer.delegate = self;
   zoom_gesture_recognizer.cancelsTouchesInView = false;
-  zoom_gesture_recognizer.allowedTouchTypes = @[@(UITouchTypeDirect)];
+  /* Excluding the indirect pointer would also opt out of trackpad pinches. */
+  zoom_gesture_recognizer.allowedTouchTypes = @[
+      @(UITouchTypeDirect), @(UITouchTypeIndirectPointer)];
   [window->getView() addGestureRecognizer:zoom_gesture_recognizer];
 
   /* Edge swipe. */
@@ -1918,6 +1923,27 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
 
 - (void)handleZoom:(GHOSTUIPinchGestureRecognizer *)sender
 {
+  /* A trackpad pinch has no touches. UIKit only reports its scale. */
+  if (sender.state == UIGestureRecognizerStateBegan) {
+    zoom_from_trackpad = [sender numberOfTouches] < 2;
+    if (zoom_from_trackpad) {
+      trackpad_pinch.begin(sender.scale);
+      return;
+    }
+  }
+  if (zoom_from_trackpad) {
+    if (sender.state == UIGestureRecognizerStateChanged) {
+      CGFloat relative_dist = trackpad_pinch.change(sender.scale);
+      if (relative_dist != 0.0) {
+        CGPoint pointer_location = [self getVirtualPointerPoint];
+        UserInputEvent event_info(&pointer_location, nullptr, &relative_dist);
+        event_info.add_event(UserInputEvent::EventTypes::PINCH_GESTURE);
+        [self generateUserInputEvents:event_info];
+      }
+    }
+    return;
+  }
+
   /* Ignore any calls where don't have two touches to work with. */
   if ([sender numberOfTouches] < 2) {
     return;
