@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Blender Authors
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Check the first-launch gesture guide on a dedicated iPad simulator.
+"""Check that a fresh install opens straight into Blender on an iPhone in landscape.
 
-A launch from the Home Screen has no Blender arguments, so it must show the guide once.
-Dismissing it must persist across launches. While it is visible, touches must not reach
-Blender, and after it closes the canvas must receive input again. Automated launches pass
-Blender arguments and skip the guide, so `BLENDER_IOS_ONBOARDING=1` forces it for the probe.
+TestFlight build 11 showed a first-launch guide whose buttons were laid out outside its card
+on an iPhone in landscape, so a tap could not close it and people were locked out. The guide
+was removed. This check installs the app fresh, launches it from the Home Screen and under
+the input probe, and requires that nothing covers Blender and that a canvas tap reaches it.
+The probe launch also sets `BLENDER_IOS_ONBOARDING=1`, the switch that forced the old guide,
+so a build that still contains it fails here.
 """
 from __future__ import annotations
 
@@ -22,7 +24,8 @@ import time
 
 HERE = Path(__file__).resolve().parent
 GUIDE_ID = 'blender_onboarding'
-PAGES = ('Cursor', 'Navigation', 'Shortcuts', 'Input & Files')
+# The old guide retried presentation every half second; give it well past that to appear.
+GUIDE_GRACE_MS = 8000
 
 
 def run(*args, check=True, **kwargs):
@@ -50,41 +53,17 @@ def wait_for(predicate, description, timeout=60):
     raise RuntimeError(f'timed out waiting for {description}')
 
 
-def step_through_flow():
-    """Page forward and back through the guide by its buttons, then finish it."""
-    lines = ['- extendedWaitUntil:', '    visible:', f'      id: {GUIDE_ID}', '    timeout: 90000',
-             f'- assertVisible: "{PAGES[0]}"',
-             # A tap on the dimmed backdrop must neither close the guide nor reach Blender.
-             '- tapOn:', '    point: 50%,4%',
-             f'- assertVisible: "{PAGES[0]}"']
-    lines += ['- takeScreenshot: guide-page-1']
-    for index, title in enumerate(PAGES[1:], 2):
-        lines += ['- tapOn:', f'    id: {GUIDE_ID}_next', f'- assertVisible: "{title}"',
-                  '- waitForAnimationToEnd', f'- takeScreenshot: guide-page-{index}']
-    lines += ['- tapOn:', f'    id: {GUIDE_ID}_back', f'- assertVisible: "{PAGES[-2]}"',
-              '- tapOn:', f'    id: {GUIDE_ID}_next',
-              '- tapOn:', f'    id: {GUIDE_ID}_done',
-              '- extendedWaitUntil:', '    notVisible:', f'      id: {GUIDE_ID}', '    timeout: 10000']
-    return '\n'.join(lines) + '\n'
-
-
-def skip_flow():
-    return '\n'.join(['- extendedWaitUntil:', '    visible:', f'      id: {GUIDE_ID}',
-                      '    timeout: 90000',
-                      '- tapOn:', f'    id: {GUIDE_ID}_skip',
-                      '- extendedWaitUntil:', '    notVisible:', f'      id: {GUIDE_ID}',
-                      '    timeout: 10000']) + '\n'
-
-
-def absent_flow(appear_timeout_ms):
-    # Give the guide at least as long to appear as it took on the first launch.
-    return '\n'.join(['- extendedWaitUntil:', '    visible:', f'      id: {GUIDE_ID}',
-                      f'    timeout: {appear_timeout_ms}', '    optional: true',
+def nothing_covers_blender_flow(orientation):
+    """Rotate, give a guide time to appear, then require that none did."""
+    return '\n'.join([f'- setOrientation: {orientation}',
+                      '- extendedWaitUntil:', '    visible:', f'      id: {GUIDE_ID}',
+                      f'    timeout: {GUIDE_GRACE_MS}', '    optional: true',
+                      '- takeScreenshot: first-launch',
                       '- assertNotVisible:', f'    id: {GUIDE_ID}']) + '\n'
 
 
 def canvas_tap_flow():
-    return '- tapOn:\n    point: 30%,50%\n'
+    return '- tapOn:\n    point: 50%,50%\n'
 
 
 def left_presses(state):
@@ -101,14 +80,12 @@ class Simulator:
     def maestro(self, name, body):
         flow = self.output / f'{name}.yaml'
         flow.write_text(f'appId: {self.bundle}\n---\n{body}')
-        started = time.monotonic()
         result = run('maestro', '--device', self.device, 'test', '--test-output-dir',
                      self.output / name, flow, check=False)
         (self.output / f'{name}.log').write_text(result.stdout + result.stderr)
         if result.returncode:
             raise AssertionError(f'{name} failed, see {self.output / f"{name}.log"}')
         print(f'PASS: {name}', flush=True)
-        return time.monotonic() - started
 
     def launch(self, *arguments, environment=None):
         run('xcrun', 'simctl', 'terminate', self.device, self.bundle, check=False)
@@ -120,20 +97,17 @@ class Simulator:
                         'data').stdout.strip())
 
 
-def exercise(simulator: Simulator):
+def exercise(simulator: Simulator, orientation: str):
     run('xcrun', 'simctl', 'uninstall', simulator.device, simulator.bundle, check=False)
     run('xcrun', 'simctl', 'install', simulator.device, simulator.app)
 
-    # A Home Screen launch of a fresh install shows the guide, and Skip dismisses it.
+    # A Home Screen launch of a fresh install, the launch that showed the old guide.
     simulator.launch()
-    appeared = simulator.maestro('first-launch-skip', skip_flow())
+    simulator.maestro('home-screen-launch', nothing_covers_blender_flow(orientation))
 
-    # Skipping is remembered: the next ordinary launch shows Blender without the guide.
-    simulator.launch()
-    simulator.maestro('second-launch-absent', absent_flow(int(max(appeared, 30) * 1000)))
-
-    # Forced under the input probe: the guide blocks Blender input until it is finished.
-    folder = simulator.container() / 'tmp' / 'onboarding-regression'
+    # Under the input probe, with the old guide's force switch set: a canvas tap must reach
+    # Blender because nothing is presented over it.
+    folder = simulator.container() / 'tmp' / 'first-launch-regression'
     folder.mkdir(parents=True, exist_ok=True)
     for name in ('state.json', 'error.txt', 'command.json'):
         (folder / name).unlink(missing_ok=True)
@@ -151,40 +125,39 @@ def exercise(simulator: Simulator):
         return state if state and state.get('pid') == pid else None
 
     wait_for(lambda: (s := probe()) and s['ticks'] > 8, 'the Blender input probe', 120)
-    simulator.maestro('forced-guide-steps', step_through_flow())
-    during = probe()
-    assert not left_presses(during), 'a tap on the guide reached Blender'
-    ticks = during['ticks']
-    wait_for(lambda: probe()['ticks'] > ticks + 8, 'Blender main-loop ticks after the guide closed')
-
-    simulator.maestro('canvas-tap-after-guide', canvas_tap_flow())
-    wait_for(lambda: left_presses(probe()), 'a canvas tap reaching Blender after the guide closed', 15)
-    print('PASS: Blender receives touch input after the guide closes', flush=True)
+    simulator.maestro('probe-launch', nothing_covers_blender_flow(orientation))
+    simulator.maestro('canvas-tap', canvas_tap_flow())
+    wait_for(lambda: left_presses(probe()), 'a canvas tap reaching Blender on first launch', 15)
+    print('PASS: a canvas tap reaches Blender on first launch', flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--app', required=True, type=Path)
     parser.add_argument('--device', help='Use an existing booted test simulator')
+    parser.add_argument('--ipad', action='store_true',
+                        help='Use an iPad in portrait instead of an iPhone in landscape')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     owned = args.device is None
     device = args.device
     if owned:
+        model = 'iPad Pro 13' if args.ipad else 'iPhone 17'
         devices = json.loads(run('xcrun', 'simctl', 'list', 'devicetypes', '--json').stdout)
-        kind = next(d['identifier'] for d in devices['devicetypes'] if 'iPad Pro 13' in d['name'])
+        kind = next(d['identifier'] for d in devices['devicetypes'] if d['name'].startswith(model))
         runtimes = json.loads(run('xcrun', 'simctl', 'list', 'runtimes', '--json').stdout)
         runtime = next(r['identifier'] for r in reversed(runtimes['runtimes'])
                        if r['isAvailable'] and r['name'].startswith('iOS'))
-        device = run('xcrun', 'simctl', 'create', 'Blender onboarding regression', kind,
+        device = run('xcrun', 'simctl', 'create', 'Blender first launch regression', kind,
                      runtime).stdout.strip()
-    output = args.output or Path(tempfile.mkdtemp(prefix='blender-onboarding-'))
+    output = args.output or Path(tempfile.mkdtemp(prefix='blender-first-launch-'))
     output.mkdir(parents=True, exist_ok=True)
     try:
         if owned:
             run('xcrun', 'simctl', 'boot', device)
             run('xcrun', 'simctl', 'bootstatus', device, '-b')
-        exercise(Simulator(args.app.resolve(), device, output.resolve()))
+        simulator = Simulator(args.app.resolve(), device, output.resolve())
+        exercise(simulator, 'PORTRAIT' if args.ipad else 'LANDSCAPE_LEFT')
     finally:
         if owned and device:
             run('xcrun', 'simctl', 'shutdown', device, check=False)

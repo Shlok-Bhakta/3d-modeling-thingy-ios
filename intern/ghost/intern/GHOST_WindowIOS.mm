@@ -14,7 +14,6 @@
 #include "GHOST_IOSInputTuning.hh"
 #include "GHOST_IOSModifierBelt.hh"
 #include "GHOST_IOSModifierLatch.hh"
-#include "GHOST_IOSOnboarding.hh"
 #include "GHOST_IOSPencilContact.hh"
 #include "GHOST_IOSTrackpadPinch.hh"
 #include "GHOST_IOSVirtualPointer.hh"
@@ -410,7 +409,6 @@ typedef struct UserInputEvent {
 - (void)registerWindowControls;
 - (void)registerModifierBelt;
 - (void)registerFileDrop;
-- (void)registerOnboarding;
 - (void)modifierBeltPointerButton:(bool)pressed;
 - (void)modifierBeltCursorMoved:(CGPoint)point visible:(bool)visible;
 - (void)updateFileAccessControls;
@@ -860,13 +858,6 @@ static bool modifierForKey(const GHOST_TKey key, GHOST_TModifierKey &modifier)
     return;
   }
   file_drop = GHOST_IOSFileDrop_install(window->getView(), system, window);
-}
-
-- (void)registerOnboarding
-{
-  if (window != nullptr && window->isMainWindow()) {
-    GHOST_IOSOnboarding_presentIfNeeded(self.rootViewController);
-  }
 }
 
 static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier)
@@ -2599,7 +2590,6 @@ GHOST_WindowIOS::GHOST_WindowIOS(GHOST_SystemIOS *system_ios,
   [ghost_rootWindow registerWindowControls];
   [ghost_rootWindow registerModifierBelt];
   [ghost_rootWindow registerFileDrop];
-  [ghost_rootWindow registerOnboarding];
 
   /* Deactive the parent (if it exists) and activate this one. */
   if (parent_window_) {

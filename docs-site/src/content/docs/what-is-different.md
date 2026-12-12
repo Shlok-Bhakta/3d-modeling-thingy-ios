@@ -3,7 +3,7 @@ title: What's different on iOS
 description: The changes you'll notice when coming from desktop Blender.
 ---
 
-The interface and project format come from Blender 5.2.1. Your usual Blender
+The interface and project format come from Blender 5.3.1. Your usual Blender
 knowledge still applies, but input and file access work differently here.
 
 ## Your finger moves a cursor
@@ -30,8 +30,8 @@ Open projects through Files or the app's file browser. To use a folder outside
 the app's storage, select the folder-plus button and grant access. The app
 remembers the folder for next time.
 
-The file browser and other separate windows have a close button at the top
-right. `Command-W` works too.
+Separate windows, such as Preferences, have a close button at the top right.
+In the file browser it's at the bottom left. `Command-W` works too.
 See [files and windows](/3d-modeling-thingy-ios/workflow/files-and-windows/).
 
 ## Some desktop workflows won't carry over
@@ -42,4 +42,4 @@ OSL, Hydra rendering, VR, and SpaceMouse support aren't available.
 
 Read [What doesn't work](/3d-modeling-thingy-ios/limitations/) for those limits.
 For Blender's ordinary tools, use the
-[Blender Manual](https://docs.blender.org/manual/en/5.2/).
+[Blender Manual](https://docs.blender.org/manual/en/5.3/).

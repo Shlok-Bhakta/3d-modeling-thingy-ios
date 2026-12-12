@@ -17,10 +17,10 @@ desktop Blender:
 
 | Folder | Contents |
 | --- | --- |
-| `5.2/config` | Preferences (`userpref.blend`), the startup file, bookmarks, and recent files |
-| `5.2/scripts` | Add-ons, presets, and startup scripts |
-| `5.2/extensions` | Extensions |
-| `5.2/datafiles` | Extra data files, such as fonts |
+| `5.3/config` | Preferences (`userpref.blend`), the startup file, bookmarks, and recent files |
+| `5.3/scripts` | Add-ons, presets, and startup scripts |
+| `5.3/extensions` | Extensions |
+| `5.3/datafiles` | Extra data files, such as fonts |
 
 The preferences file appears after you tap **Continue** in Quick Setup or
 change a preference.
@@ -33,7 +33,7 @@ To bring your settings from a computer:
    `%APPDATA%\Blender Foundation\Blender\`, and on Linux in `~/.config/blender/`.
 3. If it's the same version as the app, replace the app's folder. If it's an
    older version, delete or rename the app's own version folder first. Then
-   open the app and choose **Load 5.1 Settings** on the splash screen, with
+   open the app and choose **Load 5.2 Settings** on the splash screen, with
    your folder's version number.
 
 Desktop preferences use desktop interface sizes. If everything looks too small,

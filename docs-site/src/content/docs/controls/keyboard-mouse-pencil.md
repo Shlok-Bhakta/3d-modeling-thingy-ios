@@ -9,9 +9,13 @@ The left, middle, and right buttons use Blender's usual controls. Drag with the
 middle button to orbit, hold Shift and drag with the middle button to pan, and
 right click for a context menu.
 
-Point at the editor you want to use before scrolling or pinching on a trackpad.
+On a trackpad, two-finger scrolling orbits the 3D Viewport and scrolls or pans
+other editors, and a pinch zooms. Point at the editor you want to use first.
 The app draws its own cursor, which can wrap around the window edges during
 continuous movement.
+
+Scrolling follows the iPadOS natural direction by default. To reverse it,
+change **Scroll Direction** under **Edit > Preferences > Input > Touchpad**.
 
 ## Hardware keyboard
 

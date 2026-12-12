@@ -5,27 +5,38 @@ template: splash
 hero:
   tagline: 3D modeling on iPhone and iPad, with a familiar desktop interface and touch controls.
   actions:
-    - text: Read the limits first
-      link: /3d-modeling-thingy-ios/limitations/
+    - text: Learn the controls
+      link: /3d-modeling-thingy-ios/controls/touch/
       icon: open-book
       variant: primary
     - text: Watch 17 short clips
       link: /3d-modeling-thingy-ios/controls/video-guide/
       icon: right-arrow
-    - text: View on GitHub
-      link: https://github.com/Shlok-Bhakta/3d-modeling-thingy-ios
-      icon: github
     - text: Install the app
       link: /3d-modeling-thingy-ios/install/
       icon: right-arrow
-    - text: Learn the controls
-      link: /3d-modeling-thingy-ios/controls/touch/
+    - text: Read the limits
+      link: /3d-modeling-thingy-ios/limitations/
       icon: open-book
+    - text: Report a problem
+      link: https://github.com/Shlok-Bhakta/3d-modeling-thingy-ios/issues
+      icon: github
 ---
 
-3D Modeling Thingy is an independent app based on Blender 5.2.1, adapted for
+3D Modeling Thingy is an independent app based on Blender 5.3.1, adapted for
 iPhone and iPad. It keeps the desktop interface and uses ordinary `.blend` files.
 It is not affiliated with or endorsed by the Blender Foundation.
+
+## New here? Start with the controls
+
+Your finger moves a cursor, like a trackpad. Drag one finger to aim, then tap
+anywhere to click where the cursor is. Two fingers orbit, a pinch zooms, and
+three fingers pan. The [touch guide](/3d-modeling-thingy-ios/controls/touch/)
+lists every gesture, and the [short video guide](/3d-modeling-thingy-ios/controls/video-guide/)
+shows each one.
+
+Found a bug? [Open an issue on GitHub](https://github.com/Shlok-Bhakta/3d-modeling-thingy-ios/issues)
+with your device, iOS version, and the steps that caused it.
 
 ## What doesn't work
 
@@ -65,11 +76,12 @@ app, and give the app access to folders outside its own storage.
 
 ## Before you install
 
-You'll need an arm64 iPhone or iPad running iOS or iPadOS 18 or newer.
-Blender's desktop interface is a tight fit on a phone. Landscape gives you
-more room; a keyboard and mouse help too.
+You'll need an iPhone or iPad running iOS or iPadOS 18 or newer. The easiest
+way to install is the [public TestFlight beta](https://testflight.apple.com/join/xhRxnVr5).
+Blender's desktop interface is a tight fit on a phone. The iPhone app runs in
+landscape for the extra room; a keyboard and mouse help too.
 
 Start with the [installation guide](/3d-modeling-thingy-ios/install/), then
 learn the [touch controls](/3d-modeling-thingy-ios/controls/touch/).
 For modeling, materials, animation, and other Blender tools, use the
-[Blender Manual](https://docs.blender.org/manual/en/5.2/).
+[Blender Manual](https://docs.blender.org/manual/en/5.3/).
