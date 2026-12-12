@@ -37,7 +37,7 @@ We don't yet have a tested list of third-party add-ons.
 ### Python-only legacy add-ons
 
 An add-on written entirely in Python is the best candidate, provided it supports
-Blender 5.2 and only needs features available in this app. The legacy
+Blender 5.3 and only needs features available in this app. The legacy
 installer copies Python files into its add-ons folder without launching another
 program. That path is present, but we haven't verified a third-party add-on
 through installation, use, and relaunch on a device.
@@ -55,7 +55,7 @@ To try a legacy add-on:
 
 Keep ZIP packages zipped. An extension ZIP and a legacy add-on ZIP are different
 formats; changing the filename won't convert one into the other.
-Blender's [add-on installation guide](https://docs.blender.org/manual/en/5.0/editors/preferences/addons.html)
+Blender's [add-on installation guide](https://docs.blender.org/manual/en/5.3/editors/preferences/addons.html)
 explains the legacy format.
 
 ### Extensions
@@ -108,9 +108,9 @@ Deleting the app can delete projects stored inside it. Signing it with a
 different account or tool can also change where its data lives.
 Copy important files elsewhere before replacing an installation.
 
-Free Apple Account signing expires after seven days unless the app is refreshed.
-We still haven't verified a complete free-account SideStore install and refresh
-on a physical device.
+If you sideload instead of using TestFlight, free Apple Account signing expires
+after seven days unless the app is refreshed. We still haven't verified a
+complete free-account SideStore install and refresh on a physical device.
 
 ## What still needs device testing
 
@@ -122,5 +122,5 @@ If something fails, [report it](https://github.com/Shlok-Bhakta/3d-modeling-thin
 with your device, iOS version, and the steps that caused it. For an add-on,
 include its name and version too.
 
-The feature list above comes from the release's
-[iOS build settings](https://github.com/Shlok-Bhakta/3d-modeling-thingy-ios/blob/ios-v5.2.1/build_files/cmake/config/blender_ios_features.cmake).
+The feature list above comes from the app's
+[iOS build settings](https://github.com/Shlok-Bhakta/3d-modeling-thingy-ios/blob/main/build_files/cmake/config/blender_ios_features.cmake).

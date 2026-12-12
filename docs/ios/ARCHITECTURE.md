@@ -139,24 +139,27 @@ tap emits a balanced right click at the first tap's cached position. The normal
 single tap waits for the double-tap recognizer to fail so both actions cannot
 fire. Every recognizer is detached and released with its GHOST window.
 
-## First-launch gesture guide
+## No first-launch guide
 
-`GHOST_IOSOnboarding.mm` presents a four-page guide over the main window the
-first time the app opens from the Home Screen: cursor and clicks, navigation,
-shortcut taps, then the modifier keys, Apple Pencil, hardware input and the
-file-location button. It is a modal sheet on the window's root view controller,
-so touches and pointer input stay with UIKit until it closes, and it becomes
-first responder so hardware keys do not reach Blender. Closing it hands first
-responder back to the window. Skip, Done and Escape store
-`GHOST_IOS_ONBOARDING_VERSION` in user defaults. Raise that version to show new
-content to people who already finished the guide.
+The app opens straight into Blender. An earlier four-page gesture guide was
+presented as a modal sheet on first launch, but on an iPhone in landscape it was
+taller than the screen. Its buttons were laid out outside the card, where they
+could not receive touches, so people without a hardware keyboard could not
+dismiss it. The guide was removed; TestFlight notes link to the public
+documentation instead. `build_files/ios/simulator_first_launch.py` checks that a
+fresh install on an iPhone in landscape reaches Blender with nothing over it.
 
-Launches with Blender command-line arguments are automated, so they skip the
-guide. `BLENDER_IOS_ONBOARDING=1` forces it for tests. The decision lives in
-`GHOST_IOSOnboardingState.hh` and has unit coverage in
-`build_files/ios/tests/test_ghost_onboarding.py`. Its simulator check is
-`build_files/ios/simulator_onboarding.py`. Blender source files are unchanged;
-`GHOST_WindowIOS.mm` only calls the shim for the main window.
+## App branding
+
+The app is not Blender, so iOS builds do not show Blender's logo. The app icon
+is `release/ios/modeling3d.icon`. `wm_platform_ios.cc` points Blender's
+existing `BLENDER_CUSTOM_SPLASH` override at `release/ios/splash.png`, which
+`creator_ios.cmake` installs under `datafiles/ios`; `generate_splash.swift`
+redraws it. `platform_ios.cmake` sets `BLENDER_PLATFORM_ICONS_SVG_DIR`, and
+the icon list in `editors/datafiles/CMakeLists.txt` takes any SVG found there
+in place of Blender's. `release/ios/icons_svg` replaces `blender` (the top bar
+menu, file browser and About icons) and `blender_logo_large`. The Donate to
+Blender link stays.
 
 ## Dropping files from other apps
 

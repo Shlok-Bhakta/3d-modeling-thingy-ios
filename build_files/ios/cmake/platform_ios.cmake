@@ -15,6 +15,8 @@ set(WINDOWMANAGER_PLATFORM_CMAKE
   "${CMAKE_SOURCE_DIR}/build_files/ios/cmake/windowmanager_ios.cmake"
 )
 set(BLENDER_PLATFORM_FILE_MENU_SOURCE fsmenu_system_ios.mm)
+# The app is not Blender: replace the Blender logo icons (top bar menu, About, file browser).
+set(BLENDER_PLATFORM_ICONS_SVG_DIR "${CMAKE_SOURCE_DIR}/release/ios/icons_svg")
 set(BLENDER_PLATFORM_USD_HOOK_SOURCE intern/usd_hook_stub.cc)
 add_definitions(
   -DBLENDER_PYTHON_PLATFORM_HEADER=\"bpy_interface_ios.hh\"

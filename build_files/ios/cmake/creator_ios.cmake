@@ -44,6 +44,11 @@ macro(blender_platform_install_bundle_resources)
     FILES "${OSX_APP_SOURCEDIR}/PkgInfo"
     DESTINATION "Blender.app"
   )
+  # The app's own splash image, which `wm_platform_ios.cc` loads in place of Blender's.
+  install(
+    FILES "${CMAKE_SOURCE_DIR}/release/ios/splash.png"
+    DESTINATION "${TARGETDIR_VER}/datafiles/ios"
+  )
   if(APPLE_TARGET_DEVICE STREQUAL "ios-simulator")
     set(_ios_asset_platform "iphonesimulator")
   else()
@@ -54,7 +59,7 @@ macro(blender_platform_install_bundle_resources)
       COMMAND \"${PYTHON_EXECUTABLE}\"
         \"${CMAKE_SOURCE_DIR}/build_files/ios/compile_asset_catalog.py\"
         --app-bundle \"\${CMAKE_INSTALL_PREFIX}/Blender.app\"
-        --icon-package \"${CMAKE_SOURCE_DIR}/release/darwin/blender_liquid_glass.icon\"
+        --icon-package \"${CMAKE_SOURCE_DIR}/release/ios/modeling3d.icon\"
         --platform \"${_ios_asset_platform}\"
         --minimum-os \"${CMAKE_OSX_DEPLOYMENT_TARGET}\"
       COMMAND_ERROR_IS_FATAL ANY

@@ -1030,7 +1030,16 @@ if(WITH_BLENDER)
     set(SVG_CONTENTS_H "")
     set(SVG_CONTENTS_C "")
     foreach(svg ${SVG_FILENAMES_NOEXT})
-      data_to_c_simple(../../../../release/datafiles/icons_svg/${svg}.svg SRC)
+      if(BLENDER_PLATFORM_ICONS_SVG_DIR AND EXISTS "${BLENDER_PLATFORM_ICONS_SVG_DIR}/${svg}.svg")
+        data_to_c(
+          "${BLENDER_PLATFORM_ICONS_SVG_DIR}/${svg}.svg"
+          "${CMAKE_CURRENT_BINARY_DIR}/platform_icons_svg/${svg}.svg.c"
+          SRC
+          "${svg}_svg"
+        )
+      else()
+        data_to_c_simple(../../../../release/datafiles/icons_svg/${svg}.svg SRC)
+      endif()
       string(TOUPPER ${svg} svg_name_upper)
       list(APPEND SVG_CONTENTS_H
         "extern const char datatoc_${svg}_svg[]\;\n"

@@ -51,6 +51,24 @@ static void wm_init_ios_trackpad_scroll_direction()
   BLI_file_touch(marker);
 }
 
+/**
+ * The app is not Blender and must not show Blender's splash artwork and logo. Point the
+ * existing `BLENDER_CUSTOM_SPLASH` override at the app's own image, installed by
+ * `creator_ios.cmake`. The splash opens after this runs. An explicit override still wins.
+ */
+static void wm_init_ios_splash_image()
+{
+  const std::optional<std::string> datafiles = BKE_appdir_folder_id(BLENDER_DATAFILES, "ios");
+  if (!datafiles) {
+    return;
+  }
+  char splash[FILE_MAX];
+  BLI_path_join(splash, sizeof(splash), datafiles->c_str(), "splash.png");
+  if (BLI_exists(splash)) {
+    BLI_setenv_if_new("BLENDER_CUSTOM_SPLASH", splash);
+  }
+}
+
 static void wm_init_ios_cycles_smoke(bContext *C)
 {
   const char *requested_device = BLI_getenv("BLENDER_IOS_CYCLES_SMOKE");
@@ -149,6 +167,7 @@ static void wm_init_ios_cycles_smoke(bContext *C)
 void wm_init_ios_after_homefile(bContext *C)
 {
   wm_init_ios_trackpad_scroll_direction();
+  wm_init_ios_splash_image();
   wm_init_ios_cycles_smoke(C);
 }
 
