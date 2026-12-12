@@ -1,0 +1,2 @@
+*.webp -filter -diff -merge -text
+*.mp4 -filter -diff -merge -text
