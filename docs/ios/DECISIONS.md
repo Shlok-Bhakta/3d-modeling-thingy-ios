@@ -799,3 +799,28 @@ Preferences operators.
 
 Extensions built only for desktop platforms still can't install, because iOS
 reports its own `ios-arm64` platform.
+
+## ADR-0038: Add Esc and Return to the on-screen keys
+
+- Status: accepted; simulator acceptance passes, physical Pencil feel pending
+- Date: 2026-12-14
+
+TestFlight 5.3.1 build 12 feedback: a Pencil-only user could not get out of
+the Grease Pencil Line tool or the knife. Both keep running until Return or Esc
+(the knife also takes Space). A tap adds a cut or moves the line; right click
+starts a new cut or throws the line away. No touch or Pencil gesture sends
+Return or Esc, so without a hardware keyboard the knife could never be
+confirmed.
+
+The belt from ADR-0035 gains **Esc** and **Return** after the modifiers. They
+bypass `GHOST_IOSModifierLatch` and press and release `GHOST_kKeyEsc` and
+`GHOST_kKeyEnter` like hardware keys, so every Blender tool that waits for
+them works without editor changes. A cancelled touch still sends the release.
+The six keys need about 424 points. The app is landscape-only on iPhone and
+full screen on iPad, so the narrowest screen (iPhone SE in landscape, 667
+points) still fits them.
+
+`build_files/ios/simulator_modal_confirm.py` starts the knife and the Line tool
+with real Simulator touches, checks a plain tap doesn't end them, then taps the
+belt's Return or Esc and requires the cut to be applied, or the line kept or
+dropped.

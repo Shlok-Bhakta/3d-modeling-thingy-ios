@@ -19,6 +19,18 @@
              completion:(id)completion;
 @end
 
+/** Load the first library in `paths` that exists. */
+static void *open_first(NSArray<NSString *> *paths)
+{
+  for (NSString *path in paths) {
+    void *handle = dlopen(path.fileSystemRepresentation, RTLD_NOW);
+    if (handle) {
+      return handle;
+    }
+  }
+  return NULL;
+}
+
 int main(int argc, char **argv)
 {
   @autoreleasepool {
@@ -31,14 +43,24 @@ int main(int argc, char **argv)
       fprintf(stderr, "DEVELOPER_DIR is required\n");
       return 1;
     }
-    dlopen(
-        [[dev stringByAppendingString:
-                  @"/Library/PrivateFrameworks/CoreSimulator.framework/CoreSimulator"] UTF8String],
-        RTLD_NOW);
-    void *sk = dlopen(
-        [[dev stringByAppendingString:
-                  @"/Library/PrivateFrameworks/SimulatorKit.framework/SimulatorKit"] UTF8String],
-        RTLD_NOW);
+    /* Xcode 27 moved SimulatorKit to Contents/SharedFrameworks and only ships CoreSimulator in
+     * /Library/Developer. Older Xcodes keep both in the developer directory. */
+    NSString *contents = [dev stringByDeletingLastPathComponent];
+    void *cs = open_first(@[
+      [dev stringByAppendingPathComponent:
+               @"Library/PrivateFrameworks/CoreSimulator.framework/CoreSimulator"],
+      @"/Library/Developer/PrivateFrameworks/CoreSimulator.framework/CoreSimulator",
+    ]);
+    void *sk = open_first(@[
+      [dev stringByAppendingPathComponent:
+               @"Library/PrivateFrameworks/SimulatorKit.framework/SimulatorKit"],
+      [contents stringByAppendingPathComponent:
+                    @"SharedFrameworks/SimulatorKit.framework/SimulatorKit"],
+    ]);
+    if (!cs || !sk) {
+      NSLog(@"%@ not found for DEVELOPER_DIR %@", cs ? @"SimulatorKit" : @"CoreSimulator", dev);
+      return 1;
+    }
     NSError *err = nil;
     id ctx = [NSClassFromString(@"SimServiceContext") sharedServiceContextForDeveloperDir:dev
                                                                                     error:&err];

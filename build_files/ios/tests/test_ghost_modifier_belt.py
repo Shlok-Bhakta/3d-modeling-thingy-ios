@@ -336,6 +336,19 @@ class GhostModifierBeltIntegrationTests(unittest.TestCase):
                       mapping)
         self.assertIn('@"command", @"Cmd", @"blender_modifier_command"', BELT_SOURCE.read_text())
 
+    def test_escape_and_return_keys_send_their_hardware_keys(self) -> None:
+        belt = BELT_SOURCE.read_text()
+        self.assertIn('{GHOST_IOSBeltKey::Escape, @"escape", @"Esc", @"blender_key_escape"', belt)
+        self.assertIn('{GHOST_IOSBeltKey::Return, @"return", @"Return", @"blender_key_return"', belt)
+        window = WINDOW_SOURCE.read_text()
+        handler = window[window.index("- (void)modifierBeltActionKey:(GHOST_IOSBeltKey)key") :]
+        handler = handler[: handler.index("\n}\n")]
+        self.assertIn("GHOST_IOSBeltKey::Return ? GHOST_kKeyEnter : GHOST_kKeyEsc", handler)
+        # A cancelled touch must still release the key Blender saw go down.
+        cancel = belt[belt.index("- (void)cancelTracking\n{") :]
+        cancel = cancel[: cancel.index("\n}\n")]
+        self.assertIn("[self releaseActionKey];", cancel)
+
     def test_belt_moves_and_snaps_to_corners_and_remembers_the_corner(self) -> None:
         source = BELT_SOURCE.read_text()
         self.assertIn("UIPanGestureRecognizer", source)

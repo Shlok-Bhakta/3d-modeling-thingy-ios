@@ -58,6 +58,7 @@ You can use finger gestures to navigate while working with Pencil.
 
 Hold an on-screen modifier key with a finger while you draw with Pencil. For
 example, hold **Shift** to smooth while sculpting, or **Ctrl** to invert a
-brush. See [Shift, Ctrl, Alt, and Cmd](/3d-modeling-thingy-ios/controls/touch/#shift-ctrl-alt-and-cmd).
+brush. To finish a tool that waits for Return, such as the Knife, tap the
+on-screen **Return** key. See [Shift, Ctrl, Alt, and Cmd](/3d-modeling-thingy-ios/controls/touch/#shift-ctrl-alt-and-cmd).
 The on-screen keys hide while a hardware keyboard is connected; use its own
 modifier keys instead.

@@ -4,12 +4,18 @@
 
 /** \file
  * \ingroup GHOST
- * Native on-screen Shift, Ctrl, Alt and Cmd keys for touch and Apple Pencil.
+ * Native on-screen Shift, Ctrl, Alt, Cmd, Esc and Return keys for touch and Apple Pencil.
  */
 
 #pragma once
 
 #include "GHOST_IOSModifierLatch.hh"
+
+/**
+ * Belt keys that press and release like their hardware keys. Touch and Pencil users need them to
+ * confirm or cancel tools that wait for Return or Esc, such as the knife.
+ */
+enum class GHOST_IOSBeltKey { Escape, Return };
 
 #ifdef __OBJC__
 
@@ -24,6 +30,8 @@
                    down:(BOOL)down
               timestamp:(NSTimeInterval)timestamp;
 - (void)modifierBeltKeyCancelled:(GHOST_IOSModifier)modifier;
+/** Esc or Return went down or up. A cancelled touch still reports the release. */
+- (void)modifierBeltActionKey:(GHOST_IOSBeltKey)key down:(BOOL)down;
 /** The belt was hidden, for example because a hardware keyboard connected. */
 - (void)modifierBeltDidHide;
 @end

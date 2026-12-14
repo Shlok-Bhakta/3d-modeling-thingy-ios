@@ -157,8 +157,9 @@ def validate(events: list[dict], corner: int | None) -> list[str]:
     return failures
 
 
-def element_centers(hierarchy: dict) -> tuple[dict[str, tuple[float, float]], tuple[float, float]]:
-    """Return normalized centers of the belt elements and the screen size in points."""
+def element_centers(hierarchy: dict, ids: tuple[str, ...] = BELT_IDS
+                    ) -> tuple[dict[str, tuple[float, float]], tuple[float, float]]:
+    """Return normalized centers of the `ids` elements and the screen size in points."""
     centers: dict[str, tuple[float, float]] = {}
     screen = [0.0, 0.0]
 
@@ -170,7 +171,7 @@ def element_centers(hierarchy: dict) -> tuple[dict[str, tuple[float, float]], tu
             screen[0] = max(screen[0], numbers[2])
             screen[1] = max(screen[1], numbers[3])
             identifier = attributes.get("resource-id", "")
-            if identifier in BELT_IDS:
+            if identifier in ids:
                 centers[identifier] = ((numbers[0] + numbers[2]) / 2, (numbers[1] + numbers[3]) / 2)
         for child in node.get("children", []):
             visit(child)

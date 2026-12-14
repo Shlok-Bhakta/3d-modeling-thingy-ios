@@ -931,6 +931,13 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
   [self applyModifierLatch];
 }
 
+- (void)modifierBeltActionKey:(GHOST_IOSBeltKey)key down:(BOOL)down
+{
+  [self generateKeyEvent:key == GHOST_IOSBeltKey::Return ? GHOST_kKeyEnter : GHOST_kKeyEsc
+                    down:down
+                    utf8:nullptr];
+}
+
 - (void)modifierBeltDidHide
 {
   if (modifier_latch == nullptr) {
