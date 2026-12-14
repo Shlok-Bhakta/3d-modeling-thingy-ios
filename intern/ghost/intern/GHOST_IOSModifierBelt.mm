@@ -4,11 +4,12 @@
 
 /** \file
  * \ingroup GHOST
- * Native on-screen Shift, Ctrl, Alt and Cmd keys for touch and Apple Pencil.
+ * Native on-screen Shift, Ctrl, Alt, Cmd, Esc and Return keys for touch and Apple Pencil.
  *
  * The belt is a small handle that can be dragged to any corner of the screen. Tapping it shows
- * the keys. Each key can be held like a hardware key, tapped to apply to the next click, or double
- * tapped to stay on. The key logic lives in #GHOST_IOSModifierLatch; this file is only the view.
+ * the keys. Each modifier key can be held like a hardware key, tapped to apply to the next click,
+ * or double tapped to stay on. The key logic lives in #GHOST_IOSModifierLatch; this file is only
+ * the view. Esc and Return press and release like their hardware keys.
  */
 
 #import <GameController/GameController.h>
@@ -54,6 +55,21 @@ static const GHOST_IOSModifierKeyInfo GHOST_IOS_MODIFIER_KEYS[GHOST_IOS_MODIFIER
     {GHOST_IOSModifier::Command, @"command", @"Cmd", @"blender_modifier_command"},
 };
 
+struct GHOST_IOSBeltActionKeyInfo {
+  GHOST_IOSBeltKey key;
+  NSString *symbol;
+  NSString *title;
+  NSString *identifier;
+  NSString *hint;
+};
+
+static const GHOST_IOSBeltActionKeyInfo GHOST_IOS_ACTION_KEYS[] = {
+    {GHOST_IOSBeltKey::Escape, @"escape", @"Esc", @"blender_key_escape",
+     @"Cancels the current tool"},
+    {GHOST_IOSBeltKey::Return, @"return", @"Return", @"blender_key_return",
+     @"Confirms the current tool"},
+};
+
 static os_log_t GHOST_IOSModifierBeltLog()
 {
   static os_log_t log = os_log_create("org.blender.ios", "modifier-belt");
@@ -89,6 +105,9 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
 
 @interface GHOSTIOSModifierKeyView : UIView {
   GHOST_IOSModifier modifier_;
+  /** Esc and Return send key events instead of going through the latch. */
+  bool is_action_;
+  GHOST_IOSBeltKey action_;
   GHOST_IOSModifierMode mode_;
   id<GHOSTIOSModifierBeltDelegate> delegate_;
   UIImageView *icon_;
@@ -99,6 +118,9 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
 }
 - (instancetype)initWithKey:(const GHOST_IOSModifierKeyInfo &)info
                    delegate:(id<GHOSTIOSModifierBeltDelegate>)delegate;
+- (instancetype)initWithActionKey:(const GHOST_IOSBeltActionKeyInfo &)info
+                         delegate:(id<GHOSTIOSModifierBeltDelegate>)delegate;
+- (void)cancelTracking;
 - (void)setMode:(GHOST_IOSModifierMode)mode;
 - (GHOST_IOSModifier)modifier;
 @end
@@ -108,11 +130,45 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
 - (instancetype)initWithKey:(const GHOST_IOSModifierKeyInfo &)info
                    delegate:(id<GHOSTIOSModifierBeltDelegate>)delegate
 {
+  self = [self initWithSymbol:info.symbol
+                        title:info.title
+                   identifier:info.identifier
+                         hint:@"Hold, tap for the next click, or double tap to keep on"
+                     delegate:delegate];
+  if (self != nil) {
+    modifier_ = info.modifier;
+  }
+  return self;
+}
+
+- (instancetype)initWithActionKey:(const GHOST_IOSBeltActionKeyInfo &)info
+                         delegate:(id<GHOSTIOSModifierBeltDelegate>)delegate
+{
+  self = [self initWithSymbol:info.symbol
+                        title:info.title
+                   identifier:info.identifier
+                         hint:info.hint
+                     delegate:delegate];
+  if (self != nil) {
+    is_action_ = true;
+    action_ = info.key;
+  }
+  return self;
+}
+
+- (instancetype)initWithSymbol:(NSString *)symbol
+                         title:(NSString *)title
+                    identifier:(NSString *)identifier
+                          hint:(NSString *)hint
+                      delegate:(id<GHOSTIOSModifierBeltDelegate>)delegate
+{
   self = [super initWithFrame:CGRectZero];
   if (self == nil) {
     return nil;
   }
-  modifier_ = info.modifier;
+  modifier_ = GHOST_IOSModifier::Shift;
+  is_action_ = false;
+  action_ = GHOST_IOSBeltKey::Escape;
   mode_ = GHOST_IOSModifierMode::Off;
   delegate_ = delegate;
   tracked_touch_ = nil;
@@ -122,18 +178,18 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
   self.layer.cornerCurve = kCACornerCurveContinuous;
   self.isAccessibilityElement = YES;
   self.accessibilityTraits = UIAccessibilityTraitButton;
-  self.accessibilityLabel = info.title;
-  self.accessibilityIdentifier = info.identifier;
-  self.accessibilityHint = @"Hold, tap for the next click, or double tap to keep on";
+  self.accessibilityLabel = title;
+  self.accessibilityIdentifier = identifier;
+  self.accessibilityHint = hint;
 
-  icon_ = [[UIImageView alloc] initWithImage:GHOST_IOSModifierSymbol(info.symbol, 15.0f)];
+  icon_ = [[UIImageView alloc] initWithImage:GHOST_IOSModifierSymbol(symbol, 15.0f)];
   icon_.translatesAutoresizingMaskIntoConstraints = NO;
   icon_.contentMode = UIViewContentModeCenter;
   icon_.tintColor = UIColor.whiteColor;
 
   label_ = [[UILabel alloc] init];
   label_.translatesAutoresizingMaskIntoConstraints = NO;
-  label_.text = info.title;
+  label_.text = title;
   label_.font = [UIFont systemFontOfSize:11.0f weight:UIFontWeightSemibold];
   label_.textColor = UIColor.whiteColor;
   label_.textAlignment = NSTextAlignmentCenter;
@@ -203,7 +259,19 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
     return;
   }
   tracked_touch_ = touches.anyObject;
+  if (is_action_) {
+    [self setMode:GHOST_IOSModifierMode::Held];
+    [delegate_ modifierBeltActionKey:action_ down:YES];
+    return;
+  }
   [delegate_ modifierBeltKey:modifier_ down:YES timestamp:tracked_touch_.timestamp];
+}
+
+/** Release an action key whose touch ended or was cancelled. */
+- (void)releaseActionKey
+{
+  [self setMode:GHOST_IOSModifierMode::Off];
+  [delegate_ modifierBeltActionKey:action_ down:NO];
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
@@ -214,6 +282,10 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
   }
   const NSTimeInterval timestamp = tracked_touch_.timestamp;
   tracked_touch_ = nil;
+  if (is_action_) {
+    [self releaseActionKey];
+    return;
+  }
   [delegate_ modifierBeltKey:modifier_ down:NO timestamp:timestamp];
 }
 
@@ -223,20 +295,30 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
   if (tracked_touch_ == nil || ![touches containsObject:tracked_touch_]) {
     return;
   }
-  tracked_touch_ = nil;
-  [delegate_ modifierBeltKeyCancelled:modifier_];
+  [self cancelTracking];
 }
 
 - (void)cancelTracking
 {
-  if (tracked_touch_ != nil) {
-    tracked_touch_ = nil;
-    [delegate_ modifierBeltKeyCancelled:modifier_];
+  if (tracked_touch_ == nil) {
+    return;
   }
+  tracked_touch_ = nil;
+  if (is_action_) {
+    /* Blender already has the press, so the key must come back up. */
+    [self releaseActionKey];
+    return;
+  }
+  [delegate_ modifierBeltKeyCancelled:modifier_];
 }
 
 - (BOOL)accessibilityActivate
 {
+  if (is_action_) {
+    [delegate_ modifierBeltActionKey:action_ down:YES];
+    [delegate_ modifierBeltActionKey:action_ down:NO];
+    return YES;
+  }
   /* VoiceOver activation is a tap: apply the key to the next click. */
   const NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
   [delegate_ modifierBeltKey:modifier_ down:YES timestamp:now];
@@ -259,6 +341,8 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
   UIView *handle_;
   UIImageView *handle_icon_;
   NSArray<GHOSTIOSModifierKeyView *> *keys_;
+  /** #keys_ followed by Esc and Return, in belt order. */
+  NSArray<GHOSTIOSModifierKeyView *> *all_keys_;
   NSArray<NSLayoutConstraint *> *corner_constraints_;
   UIPanGestureRecognizer *pan_;
   UITapGestureRecognizer *tap_;
@@ -322,7 +406,8 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
   handle_.isAccessibilityElement = YES;
   handle_.accessibilityTraits = UIAccessibilityTraitButton;
   handle_.accessibilityLabel = @"Modifier keys";
-  handle_.accessibilityHint = @"Tap to show Shift, Ctrl, Alt and Cmd. Drag to move to another corner.";
+  handle_.accessibilityHint =
+      @"Tap to show Shift, Ctrl, Alt, Cmd, Esc and Return. Drag to move to another corner.";
   handle_.accessibilityIdentifier = @"blender_modifier_belt_handle";
   handle_icon_ = [[UIImageView alloc] init];
   handle_icon_.translatesAutoresizingMaskIntoConstraints = NO;
@@ -339,6 +424,14 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
     [keys addObject:key];
   }
   keys_ = [keys copy];
+  for (const GHOST_IOSBeltActionKeyInfo &info : GHOST_IOS_ACTION_KEYS) {
+    GHOSTIOSModifierKeyView *key = [[[GHOSTIOSModifierKeyView alloc] initWithActionKey:info
+                                                                               delegate:delegate]
+        autorelease];
+    key.hidden = YES;
+    [keys addObject:key];
+  }
+  all_keys_ = [keys copy];
 
   stack_ = [[UIStackView alloc] init];
   stack_.translatesAutoresizingMaskIntoConstraints = NO;
@@ -416,6 +509,7 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
   [handle_ release];
   [handle_icon_ release];
   [keys_ release];
+  [all_keys_ release];
   [corner_constraints_ release];
   [pan_ release];
   [tap_ release];
@@ -442,7 +536,7 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
   if ([self isLeftCorner]) {
     [stack_ addArrangedSubview:handle_];
   }
-  for (GHOSTIOSModifierKeyView *key in keys_) {
+  for (GHOSTIOSModifierKeyView *key in all_keys_) {
     [stack_ addArrangedSubview:key];
   }
   if (![self isLeftCorner]) {
@@ -506,7 +600,7 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
   expanded_ = expanded;
   if (!expanded) {
     /* A finger still on a key must not stay held once the key is gone. */
-    for (GHOSTIOSModifierKeyView *key in keys_) {
+    for (GHOSTIOSModifierKeyView *key in all_keys_) {
       [key cancelTracking];
     }
   }
@@ -516,7 +610,7 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
         initialSpringVelocity:0.0f
                       options:UIViewAnimationOptionAllowUserInteraction
                    animations:^{
-                     for (GHOSTIOSModifierKeyView *key in keys_) {
+                     for (GHOSTIOSModifierKeyView *key in all_keys_) {
                        key.hidden = !expanded;
                        key.alpha = expanded ? 1.0f : 0.0f;
                      }

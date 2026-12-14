@@ -33,8 +33,8 @@ you finish the operation.
 
 ## Shift, Ctrl, Alt, and Cmd
 
-The keyboard button in a corner of the screen opens Shift, Ctrl, Alt, and Cmd
-keys.
+The keyboard button in a corner of the screen opens Shift, Ctrl, Alt, Cmd, Esc,
+and Return keys.
 Tap it again to tuck the keys away.
 
 | Key action | What it does |
@@ -49,6 +49,10 @@ the next item. Double tap **Shift** to keep adding items. In the Outliner,
 
 **Cmd** is for shortcuts you've set up with Command, such as keymaps brought
 over from a Mac. Blender's own Command shortcuts also work with **Ctrl**.
+
+Some tools keep running until you confirm or cancel them, such as the Knife and
+Grease Pencil's Line, Arc, and Curve tools. Tap **Return** to finish, or **Esc**
+to cancel. These two work like keyboard keys and never stay on.
 
 Tapped and locked keys only apply to clicks and drags. Two-finger orbit and
 other navigation gestures keep working normally between clicks.
