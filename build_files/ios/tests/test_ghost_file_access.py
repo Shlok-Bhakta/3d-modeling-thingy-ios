@@ -118,6 +118,8 @@ class GhostFileAccessTests(unittest.TestCase):
         self.assertIn('"Folder grant worker started"', file_menu_source)
         self.assertIn('"Security scope request completed:', file_menu_source)
         self.assertIn('"Folder publication completed"', file_menu_source)
+        self.assertIn("NSBundle.mainBundle.bundleIdentifier", access_source)
+        self.assertIn("NSBundle.mainBundle.bundleIdentifier", file_menu_source)
         self.assertNotIn("url.path", access_source)
         self.assertNotIn("%{public}@\", url", access_source)
 

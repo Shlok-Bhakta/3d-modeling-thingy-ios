@@ -31,7 +31,9 @@ static NSString *const IOSFileLocationBookmarksKey = @"BlenderIOSFileLocationBoo
 
 static os_log_t IOS_file_access_log()
 {
-  static os_log_t log = os_log_create("org.blenderfoundation.blender.ios", "FolderAccess");
+  const char *bundle_identifier = NSBundle.mainBundle.bundleIdentifier.UTF8String;
+  static os_log_t log = os_log_create(bundle_identifier != nullptr ? bundle_identifier : "Blender",
+                                      "FolderAccess");
   return log;
 }
 
