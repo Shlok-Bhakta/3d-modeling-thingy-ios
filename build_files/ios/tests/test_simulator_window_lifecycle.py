@@ -36,6 +36,13 @@ class SimulatorWindowLifecycleTests(unittest.TestCase):
         self.assertEqual(flow.count("    visible:"), lifecycle.WINDOW_CYCLES)
         self.assertEqual(flow.count("    notVisible:"), lifecycle.WINDOW_CYCLES)
         self.assertEqual(flow.count(lifecycle.CLOSE_BUTTON_ID), lifecycle.WINDOW_CYCLES * 3)
+        self.assertNotIn("setOrientation", flow)
+
+    def test_iphone_flow_rotates_to_blenders_landscape_only_orientation(self) -> None:
+        flow = lifecycle.maestro_flow(landscape=True)
+
+        self.assertTrue(flow.startswith("- setOrientation: LANDSCAPE_LEFT\n"))
+        self.assertEqual(flow.count("- tapOn:"), lifecycle.WINDOW_CYCLES)
 
 
 if __name__ == "__main__":

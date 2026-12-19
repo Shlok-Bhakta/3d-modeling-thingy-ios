@@ -12,8 +12,8 @@ SPEC.loader.exec_module(MODULE)
 class SimulatorFileAccessTests(unittest.TestCase):
     def test_three_real_selections_precede_browser_close(self):
         flow = MODULE.maestro_flow()
-        self.assertEqual(flow.count('point: 84%,29%'), 3)
-        self.assertLess(flow.rindex('point: 84%,29%'), flow.rindex(MODULE.CLOSE_BUTTON_ID))
+        self.assertEqual(flow.count('point: 92%,28%'), 3)
+        self.assertLess(flow.rindex('point: 92%,28%'), flow.rindex(MODULE.CLOSE_BUTTON_ID))
         self.assertIn('startRecording: blender-ios-file-access', flow)
         self.assertTrue(flow.endswith('- stopRecording\n'))
 

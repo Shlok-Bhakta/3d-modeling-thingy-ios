@@ -104,7 +104,8 @@ def viewport_target(state):
 def drag_events(source, target, steps=24):
     """Long-press the source until UIKit lifts the drag, carry it to target and drop."""
     events = [dict(points=[source], phase=1, wait=.1)]
-    events += [dict(points=[source], phase=6, wait=.15) for _ in range(8)]
+    # Hold for 2.4 s. On the iOS 27.3 Simulator UIKit does not lift the drag after 1.2 s.
+    events += [dict(points=[source], phase=6, wait=.15) for _ in range(16)]
     for step in range(1, steps + 1):
         point = [source[i] + (target[i] - source[i]) * step / steps for i in range(2)]
         events.append(dict(points=[point], phase=6, wait=.05))

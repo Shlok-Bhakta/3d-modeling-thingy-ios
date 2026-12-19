@@ -129,6 +129,13 @@ def assert_modified_wheel(before, after, samples, modifiers):
         assert bool(wheel[0][flag]) == (flag in modifiers), f'{flag} was incorrect on the wheel event'
 
 
+def headed_simulator_available():
+    """Xcode 27.3 ships DeviceHub instead of Simulator.app, and DeviceHub does not provide the
+    accessory service that delivers a held Alt with wheel events."""
+    developer = Path(run('xcode-select', '-p').stdout.strip())
+    return (developer / 'Applications' / 'Simulator.app').is_dir()
+
+
 def exercise(app: Path, device: str, output: Path, case, kind, method, skip_install=False,
              record=False, wheel_delta=1, wheel_reports=3, modifier_side='left', orientation='default'):
     output.mkdir(parents=True, exist_ok=True)
@@ -618,7 +625,12 @@ def main():
             run('xcrun', 'simctl', 'boot', device)
             run('xcrun', 'simctl', 'bootstatus', device, '-b')
         scenarios = []
-        for case in args.case or CASES:
+        cases = list(args.case or CASES)
+        if not args.case and not args.record and not headed_simulator_available():
+            cases.remove('wheel-alt')
+            print('SKIP: wheel-alt needs Simulator.app, which this Xcode does not include',
+                  flush=True)
+        for case in cases:
             if case == 'middle':
                 scenarios += [(case, 'cube', method) for method in
                               ([args.orbit_method] if args.orbit_method else ('TURNTABLE', 'TRACKBALL'))]

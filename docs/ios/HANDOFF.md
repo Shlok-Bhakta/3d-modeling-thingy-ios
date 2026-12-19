@@ -129,6 +129,16 @@ results. `--ui-case NAME` runs a single case. The YAML flows in
 `build_files/ios/maestro/` only take screenshots for recordings and review, so
 the suite does not run them.
 
+Two checks are left out on Xcode 27.3:
+
+- `hardware-input` skips `wheel-alt`. Holding Alt during a wheel event needs the
+  headed Simulator.app's accessory service, and Xcode 27.3 replaced Simulator.app
+  with DeviceHub, which does not provide it. Ask for it with `--case wheel-alt`
+  on an Xcode that still has Simulator.app.
+- `feedback-files` runs its render check with Cycles only. An EEVEE F12 render
+  holds the main loop until it finishes, as it does in desktop Blender, so that
+  check has always failed for EEVEE. `smoke` still renders with EEVEE.
+
 Maestro needs Java 17 or newer. Homebrew installs hang on this Mac, so the JDK
 is Eclipse Temurin 21, unpacked from Adoptium's tarball (SHA-256 checked) into
 `~/.local/opt/jdk-<version>`, with `~/.local/opt/jdk` linking to its

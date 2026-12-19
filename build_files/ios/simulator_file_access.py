@@ -65,10 +65,11 @@ bpy.ops.wm.open_mainfile('INVOKE_DEFAULT')
 
 
 def maestro_flow(phone: bool = False, probe_url: str = "http://127.0.0.1:0/after-close") -> str:
-    # iOS 26's remote Files view omits its controls from XCTest's accessibility
+    # The remote Files view omits its controls from XCTest's accessibility
     # tree on this runtime. Only its Open button needs a coordinate fallback.
     # The fixture opens the chosen folder directly, independent of Files history.
-    open_point = "94%,12%" if phone else "84%,29%"
+    # iOS 27 put a Search button where the iPad Open button used to be.
+    open_point = "94%,12%" if phone else "92%,28%"
     orientation = "LANDSCAPE_LEFT" if phone else "PORTRAIT"
     flow = f'''- setOrientation: {orientation}
 - waitForAnimationToEnd

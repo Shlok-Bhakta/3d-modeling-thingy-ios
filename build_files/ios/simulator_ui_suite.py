@@ -53,7 +53,10 @@ CASES = (
     Case("file-access-iphone", "simulator_file_access.py", ("--slow-provider",), device=IPHONE),
     Case("file-access-ipad", "simulator_file_access.py", ("--slow-provider",), device=IPAD),
     Case("file-drop", "simulator_file_drop.py", device=IPAD),
-    Case("feedback-files", "simulator_feedback_files.py", device=IPAD, timeout=90 * 60),
+    # EEVEE F12 holds the main loop until the render finishes, as in desktop Blender, so the
+    # render check runs Cycles. EEVEE output is covered by `local_build.sh smoke`.
+    Case("feedback-files", "simulator_feedback_files.py", ("--render-engine", "CYCLES"),
+         device=IPAD, timeout=90 * 60),
     Case("modifier-belt", "simulator_modifier_belt.py"),
     Case("modal-confirm", "simulator_modal_confirm.py"),
     Case("settings-location", "simulator_settings_location.py"),
@@ -91,12 +94,18 @@ def newest_ios_runtime() -> str:
     return max(ios, key=lambda r: tuple(int(p) for p in r["version"].split(".")))["identifier"]
 
 
+def simulator_name(case: str, device_type: str) -> str:
+    # Several harnesses only accept devices whose name contains "iPhone" or "iPad".
+    family = "iPad" if ".iPad-" in device_type else "iPhone"
+    return f"Blender UI {family} {case}"
+
+
 class Simulator:
     """A simulator that exists only for one case."""
 
     def __init__(self, name: str, device_type: str, runtime: str):
-        self.udid = run("xcrun", "simctl", "create", f"blender-ui-{name}", device_type,
-                        runtime).strip()
+        self.udid = run("xcrun", "simctl", "create", simulator_name(name, device_type),
+                        device_type, runtime).strip()
 
     def boot(self) -> None:
         run("xcrun", "simctl", "boot", self.udid)

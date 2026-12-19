@@ -48,6 +48,11 @@ class SimulatorUISuiteTests(unittest.TestCase):
         own = next(c for c in suite.CASES if c.device is None)
         self.assertNotIn("--device", suite.command(own, Path("/A.app"), Path("/out"), None))
 
+    def test_simulator_names_carry_the_device_family_harnesses_look_for(self) -> None:
+        self.assertIn("iPhone", suite.simulator_name("file-access-iphone", suite.IPHONE))
+        self.assertIn("iPad", suite.simulator_name("file-access-ipad", suite.IPAD))
+        self.assertNotIn("iPhone", suite.simulator_name("file-drop", suite.IPAD))
+
     def test_selection(self) -> None:
         self.assertEqual([c.name for c in suite.select(["file-drop"], [], [])], ["file-drop"])
         self.assertNotIn("extensions", [c.name for c in suite.select([], [], ["network"])])
