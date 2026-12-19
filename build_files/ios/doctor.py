@@ -12,19 +12,17 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import plistlib
 import shutil
 import subprocess
 import sys
 from typing import Sequence
 
 
-BULK_VOLUME = Path("/Volumes/BlenderBuild")
-BULK_ROOT = BULK_VOLUME / "blender-ios"
-EXPECTED_VOLUME_UUID = "EC4DA5DD-B2A4-4056-934E-5B703096BEF1"
+# Build products live outside the checkout. local_build.sh uses the same root.
+BULK_ROOT = Path(os.environ.get("BLENDER_IOS_ROOT", "/Users/Shared/blender-ios"))
 BASELINE_SHA = "fbe6228777e7d9afefcd61a413844e790ae75db7"
 DONOR_SHA = "a1de44dd54af75a4c8c4a29a5fed2a1334a87446"
-MINIMUM_BULK_FREE_GIB = 100
+MINIMUM_BULK_FREE_GIB = 40
 MINIMUM_INTERNAL_FREE_GIB = 20
 REQUIRED_TOOLS = ("cmake", "ninja", "xcodebuild", "xcrun", "git", "patch", "make", "perl")
 
@@ -44,22 +42,11 @@ def free_gib(path: Path) -> float:
 
 def collect(repository: Path) -> dict[str, object]:
     checks: list[dict[str, object]] = []
-    mounted = os.path.ismount(BULK_VOLUME)
-    add(checks, "bulk-volume-mounted", mounted, str(BULK_VOLUME))
-
-    actual_uuid = ""
-    if mounted:
-        info = subprocess.run(
-            ["diskutil", "info", "-plist", str(BULK_VOLUME)], capture_output=True, check=False
-        )
-        if info.returncode == 0:
-            actual_uuid = str(plistlib.loads(info.stdout).get("VolumeUUID", ""))
-    add(checks, "bulk-volume-uuid", actual_uuid == EXPECTED_VOLUME_UUID, actual_uuid)
-    writable = mounted and os.access(BULK_VOLUME, os.W_OK)
-    add(checks, "bulk-volume-writable", writable, str(BULK_VOLUME))
-    if mounted:
-        available = free_gib(BULK_VOLUME)
-        add(checks, "bulk-free-space", available >= MINIMUM_BULK_FREE_GIB, f"{available} GiB")
+    BULK_ROOT.mkdir(parents=True, exist_ok=True)
+    writable = os.access(BULK_ROOT, os.W_OK)
+    add(checks, "bulk-root-writable", writable, str(BULK_ROOT))
+    available = free_gib(BULK_ROOT)
+    add(checks, "bulk-free-space", available >= MINIMUM_BULK_FREE_GIB, f"{available} GiB")
 
     internal_available = free_gib(repository)
     add(

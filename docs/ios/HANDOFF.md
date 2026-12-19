@@ -21,7 +21,7 @@ physical-device launch remain outside this repository.
 3. Run the environment doctor before any build:
 
    ```sh
-   python3 build_files/ios/doctor.py --output /Volumes/BlenderBuild/blender-ios/artifacts/manual-doctor/env.json
+   build_files/ios/local_build.sh doctor
    ```
 
 4. Inspect the last-green artifact named by `STATUS.json`, then re-run the
@@ -96,11 +96,30 @@ paths in each packet handoff.
 
 ## Storage contract
 
-Source, Git metadata, control scripts, documentation, and small fixtures remain
-on the internal SSD. All downloads, dependency builds/installs, Blender build
-trees, large logs, artifacts, and task temporary directories belong below
-`/Volumes/BlenderBuild/blender-ios`. A missing or changed bulk volume is a hard
-stop; never fall back to an internal path.
+Source, Git metadata, control scripts, documentation, and small fixtures stay in
+the checkout. All downloads, dependency builds and installs, Blender build trees,
+the compiler cache, large logs, and artifacts belong below the bulk root,
+`/Users/Shared/blender-ios` by default. Set `BLENDER_IOS_ROOT` to move it; every
+script in `build_files/ios` reads the same variable. The external
+`/Volumes/BlenderBuild` drive named in older records was retired in December 2026.
+
+## Local Mac build
+
+`build_files/ios/local_build.sh` runs the same steps as the iOS PR preview
+workflow on a local Mac, for the simulator or the device:
+
+```sh
+build_files/ios/local_build.sh doctor fetch            # tools, LFS assets, lib/macos_arm64
+build_files/ios/local_build.sh --target simulator deps host-tools app smoke
+build_files/ios/local_build.sh --target device deps app ipa
+build_files/ios/local_build.sh test                    # every test in build_files/ios/tests
+```
+
+Each target keeps its own dependency prefix and app build under
+`$BLENDER_IOS_ROOT/<target>/`. Downloads, host tools, and ccache are shared. A
+cold dependency build takes hours; later runs reuse it. The `smoke` step creates
+a temporary iPhone and iPad on the newest iOS runtime, runs
+`simulator_render_smoke.py`, and deletes both simulators.
 
 ## Safety boundary
 

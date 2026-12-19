@@ -35,11 +35,11 @@
         "source": {"type": "string", "pattern": "^/"},
         "bulk": {
           "type": "string",
-          "pattern": "^/Volumes/BlenderBuild/blender-ios(?:/|$)"
+          "pattern": "^/"
         },
         "artifact": {
           "type": "string",
-          "pattern": "^/Volumes/BlenderBuild/blender-ios/artifacts/"
+          "pattern": "^/.+/artifacts/"
         }
       }
     }

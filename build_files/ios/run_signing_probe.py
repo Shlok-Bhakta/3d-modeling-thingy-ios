@@ -18,7 +18,7 @@ import sys
 from typing import Sequence
 
 
-CANONICAL_BULK_ROOT = Path("/Volumes/BlenderBuild/blender-ios")
+CANONICAL_BULK_ROOT = Path(os.environ.get("BLENDER_IOS_ROOT", "/Users/Shared/blender-ios"))
 SIGNING_OVERRIDES = (
     "CODE_SIGNING_ALLOWED=NO",
     "CODE_SIGNING_REQUIRED=NO",
@@ -191,10 +191,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = parse_arguments(sys.argv[1:] if argv is None else argv)
     repository = arguments.repository.resolve()
     bulk_root = arguments.bulk_root.resolve()
-    if bulk_root != CANONICAL_BULK_ROOT:
-        raise SystemExit(f"bulk root must be exactly {CANONICAL_BULK_ROOT}")
-    if not os.path.ismount(CANONICAL_BULK_ROOT.parent):
-        raise SystemExit(f"bulk volume is not mounted: {CANONICAL_BULK_ROOT.parent}")
+    if bulk_root != CANONICAL_BULK_ROOT.resolve():
+        raise SystemExit(f"bulk root must be exactly {CANONICAL_BULK_ROOT} (set BLENDER_IOS_ROOT)")
 
     baseline = git_output(repository, "rev-parse", "v5.2.0")
     donor = "a1de44dd54af75a4c8c4a29a5fed2a1334a87446"

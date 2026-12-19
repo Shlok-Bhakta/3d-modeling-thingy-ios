@@ -8,7 +8,11 @@ import subprocess
 import sys
 import unittest
 
-from build_files.ios.configure_dependencies import cache_key_for_inputs, find_build_python
+from build_files.ios.configure_dependencies import (
+    CANONICAL_BULK,
+    cache_key_for_inputs,
+    find_build_python,
+)
 
 
 REPOSITORY = Path(__file__).resolve().parents[3]
@@ -33,7 +37,7 @@ class ConfigurePlanTests(unittest.TestCase):
         self.assertTrue(path.is_file())
         self.assertTrue(version.startswith("3.13."), version)
 
-    def test_plan_routes_every_bulk_path_to_external_volume(self) -> None:
+    def test_plan_routes_every_bulk_path_to_the_bulk_root(self) -> None:
         result = subprocess.run(
             [
                 sys.executable,
@@ -47,7 +51,7 @@ class ConfigurePlanTests(unittest.TestCase):
             text=True,
         )
         plan = json.loads(result.stdout)
-        bulk_prefix = "/Volumes/BlenderBuild/blender-ios/"
+        bulk_prefix = f"{CANONICAL_BULK.resolve()}/"
         for key in (
             "build_directory",
             "install_directory",

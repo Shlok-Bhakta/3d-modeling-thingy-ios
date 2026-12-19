@@ -55,8 +55,8 @@ class ManifestAuditTests(AuditorTestCase):
                         "signing_mode": "SIMULATOR_LOCAL",
                         "paths": {
                             "source": "/Users/example/Blender-ios-5.2",
-                            "bulk": "/Volumes/BlenderBuild/blender-ios",
-                            "artifact": "/Volumes/BlenderBuild/blender-ios/artifacts/example",
+                            "bulk": "/Users/Shared/blender-ios",
+                            "artifact": "/Users/Shared/blender-ios/artifacts/example",
                         },
                     }
                 )
@@ -73,10 +73,10 @@ class PathAuditTests(AuditorTestCase):
             document.write_text("compiler=/Users/alice/Library/Developer/tool\n")
             self.assert_audit_fails(self.run_audit("paths", document), "PATH-PRIVATE")
 
-    def test_allows_canonical_volume_path(self) -> None:
+    def test_allows_bulk_root_path(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             document = Path(directory) / "cache.txt"
-            document.write_text("build=/Volumes/BlenderBuild/blender-ios/build/example\n")
+            document.write_text("build=/Users/Shared/blender-ios/build/example\n")
             result = self.run_audit("paths", document)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
