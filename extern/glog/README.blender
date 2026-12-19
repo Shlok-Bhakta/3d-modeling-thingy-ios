@@ -11,3 +11,6 @@ Local modifications:
 * Silenced syscall deprecation warnings on macOS >= 10.12.
 * Usage of syscall() is not allowed and use getthrid() to
   retreive the thread ID on OpenBSD
+* Fall back to the uid when getpwuid_r() finds no passwd entry, as
+  upstream glog does. The iOS 27 Simulator has none, and reading the
+  uninitialized entry crashed at startup.
