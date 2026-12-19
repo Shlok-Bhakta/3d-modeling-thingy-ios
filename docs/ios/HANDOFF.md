@@ -110,7 +110,7 @@ workflow on a local Mac, for the simulator or the device:
 
 ```sh
 build_files/ios/local_build.sh doctor fetch            # tools, LFS assets, lib/macos_arm64
-build_files/ios/local_build.sh --target simulator deps host-tools app smoke
+build_files/ios/local_build.sh --target simulator deps host-tools app smoke ui
 build_files/ios/local_build.sh --target device deps app ipa
 build_files/ios/local_build.sh test                    # every test in build_files/ios/tests
 ```
@@ -120,6 +120,28 @@ Each target keeps its own dependency prefix and app build under
 cold dependency build takes hours; later runs reuse it. The `smoke` step creates
 a temporary iPhone and iPad on the newest iOS runtime, runs
 `simulator_render_smoke.py`, and deletes both simulators.
+
+The `ui` step runs `build_files/ios/simulator_ui_suite.py`: every pass/fail
+simulator harness, each on a new iPhone 17 Pro or iPad Pro 13-inch (M5)
+simulator that is deleted afterwards. A full run takes hours. Each case logs to
+`$BLENDER_IOS_ROOT/ui/<timestamp>/<case>/run.log`, and `summary.json` lists the
+results. `--ui-case NAME` runs a single case. The YAML flows in
+`build_files/ios/maestro/` only take screenshots for recordings and review, so
+the suite does not run them.
+
+Maestro needs Java 17 or newer. Homebrew installs hang on this Mac, so the JDK
+is Eclipse Temurin 21, unpacked from Adoptium's tarball (SHA-256 checked) into
+`~/.local/opt/jdk-<version>`, with `~/.local/opt/jdk` linking to its
+`Contents/Home`. `local_build.sh` uses that link, then
+`/usr/libexec/java_home`.
+
+`xcrun simctl` and `xcrun devicectl` start shell-script wrappers inside
+Xcode.app. Over SSH every process those scripts start waits about 6 seconds on
+an App Management approval that nobody can grant headlessly, so each call took
+about 23 seconds. `~/.local/bin/xcrun` runs the real `simctl` and `devicectl`
+binaries directly whenever the wrapper's version check would pass, and passes
+everything else to `/usr/bin/xcrun`. To remove it, allow the session's app
+under System Settings > Privacy & Security > App Management.
 
 ## Safety boundary
 

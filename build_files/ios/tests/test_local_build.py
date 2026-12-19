@@ -58,7 +58,8 @@ class LocalBuildTests(unittest.TestCase):
     def test_help_lists_every_step(self) -> None:
         result = run("--help")
         self.assertEqual(result.returncode, 0, result.stderr)
-        for step in ("doctor", "fetch", "deps", "host-tools", "app", "ipa", "test", "smoke", "all"):
+        for step in ("doctor", "fetch", "deps", "host-tools", "app", "ipa", "test", "smoke", "ui",
+                     "all"):
             self.assertRegex(result.stdout, rf"\n  {re.escape(step)}\s")
 
     def test_rejects_unknown_target_and_missing_step(self) -> None:

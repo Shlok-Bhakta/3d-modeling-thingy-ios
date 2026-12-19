@@ -25,18 +25,24 @@ Steps, run in the order given:
   test        Run every unit test in build_files/ios/tests.
   smoke       Boot a temporary iPhone and iPad, run the render smoke test,
               then delete both simulators (simulator target only).
+  ui          Run every simulator UI harness through simulator_ui_suite.py,
+              each on a temporary simulator (simulator target only; hours).
   all         doctor fetch deps host-tools app, then ipa or smoke.
 
 Options:
   --target simulator|device   Default: simulator.
   --jobs N                    Parallel compile jobs. Default: 4.
   --deps-jobs N               Parallel dependency jobs. Default: 3.
+  --ui-case NAME              Run only this UI case; repeat for more. List the
+                              cases with simulator_ui_suite.py --list.
   -h, --help                  Show this help.
 
 Environment:
   BLENDER_IOS_ROOT   Build root. Default: /Users/Shared/blender-ios
                      Downloads, host tools and ccache are shared; each target
                      gets its own deps, app build and release folders.
+  JAVA_HOME          JDK 17 or newer for Maestro. Default: ~/.local/opt/jdk,
+                     then /usr/libexec/java_home.
 
 The app lands in $BLENDER_IOS_ROOT/<target>/app-build/bin/Blender.app.
 EOF
@@ -46,6 +52,7 @@ target=simulator
 jobs=4
 deps_jobs=3
 steps=()
+ui_cases=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --target) target="$2"; shift 2 ;;
@@ -54,6 +61,8 @@ while [[ $# -gt 0 ]]; do
     --jobs=*) jobs="${1#*=}"; shift ;;
     --deps-jobs) deps_jobs="$2"; shift 2 ;;
     --deps-jobs=*) deps_jobs="${1#*=}"; shift ;;
+    --ui-case) ui_cases+=("$2"); shift 2 ;;
+    --ui-case=*) ui_cases+=("${1#*=}"); shift ;;
     -h|--help) usage; exit 0 ;;
     -*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
     *) steps+=("$1"); shift ;;
@@ -62,7 +71,7 @@ done
 [[ ${#steps[@]} -gt 0 ]] || { usage >&2; exit 2; }
 for step in "${steps[@]}"; do
   case "$step" in
-    doctor|fetch|deps|host-tools|app|ipa|test|smoke|all) ;;
+    doctor|fetch|deps|host-tools|app|ipa|test|smoke|ui|all) ;;
     *) echo "unknown step: $step (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -87,6 +96,16 @@ libtool_prefix="$(brew --prefix libtool 2>/dev/null || true)"
 [[ -n "$libtool_prefix" && -d "$libtool_prefix/libexec/gnubin" ]] && PATH="$libtool_prefix/libexec/gnubin:$PATH"
 [[ -d "$HOME/.local/bin" ]] && PATH="$HOME/.local/bin:$PATH"
 export PATH
+
+# Maestro, which drives the UI suite, needs Java 17 or newer.
+if [[ -z "${JAVA_HOME:-}" ]]; then
+  if [[ -x "$HOME/.local/opt/jdk/bin/java" ]]; then
+    JAVA_HOME="$HOME/.local/opt/jdk"
+  else
+    JAVA_HOME="$(/usr/libexec/java_home -v 17+ 2>/dev/null || true)"
+  fi
+fi
+if [[ -n "$JAVA_HOME" ]]; then export JAVA_HOME; else unset JAVA_HOME; fi
 
 root="${BLENDER_IOS_ROOT:-/Users/Shared/blender-ios}"
 target_root="$root/$target"
@@ -130,6 +149,8 @@ step_doctor() {
   check "Metal toolchain" "xcodebuild -showComponent MetalToolchain | grep -q 'Status: installed'" "xcodebuild -downloadComponent MetalToolchain"
   if [[ "$target" == simulator ]]; then
     check "iOS simulator runtime" "xcrun simctl list runtimes | grep -q '^iOS'" "xcodebuild -downloadPlatform iOS"
+    check "maestro" "command -v maestro" "brew install mobile-dev-inc/tap/maestro"
+    check "Java 17+ for Maestro" "[[ -n '${JAVA_HOME:-}' ]] && '${JAVA_HOME:-}/bin/java' -version" "see Local Mac build in docs/ios/HANDOFF.md"
   fi
   check "LFS assets hydrated" "! git lfs ls-files -I 'release/datafiles/**' | grep -q ' - '" "$0 fetch"
   check "lib/macos_arm64 present" "test -d lib/macos_arm64/python" "$0 fetch"
@@ -300,6 +321,21 @@ step_smoke() {
   return $status
 }
 
+step_ui() {
+  [[ "$target" == simulator ]] || die "the ui step needs --target simulator"
+  local app="$app_build/bin/Blender.app"
+  [[ -d "$app" ]] || die "no simulator app at $app; run the app step"
+  command -v maestro >/dev/null || die "maestro is required (brew install mobile-dev-inc/tap/maestro)"
+  [[ -n "${JAVA_HOME:-}" ]] || die "Maestro needs Java 17 or newer; see Local Mac build in docs/ios/HANDOFF.md"
+  local output case_name
+  local only=()
+  output="$root/ui/$(date '+%Y%m%d-%H%M%S')"
+  for case_name in ${ui_cases[@]+"${ui_cases[@]}"}; do only+=(--only "$case_name"); done
+  log "UI suite on temporary simulators -> $output"
+  "${python:-python3}" build_files/ios/simulator_ui_suite.py \
+    --app "$app" --output "$output" ${only[@]+"${only[@]}"}
+}
+
 for step in "${steps[@]}"; do
   case "$step" in
     doctor) step_doctor ;;
@@ -310,6 +346,7 @@ for step in "${steps[@]}"; do
     ipa) step_ipa ;;
     test) step_test ;;
     smoke) step_smoke ;;
+    ui) step_ui ;;
     all)
       step_doctor || true
       step_fetch
