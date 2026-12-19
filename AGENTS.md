@@ -31,6 +31,13 @@ Use this workflow for every feature, fix, or maintenance change in this port.
 - Fix the state owner that is wrong. Do not hide a lifecycle bug by forcing a cursor, view, or flag back on at the end.
 - Preserve working behavior outside the reproduction. Avoid unrelated cleanup in a fix PR.
 
+### Build and test on the Mac
+
+- Build products go under `BLENDER_IOS_ROOT` (`/Users/Shared/blender-ios` by default), never in the checkout.
+- `build_files/ios/local_build.sh` mirrors the iOS PR preview workflow. Run `build_files/ios/local_build.sh doctor` first, then `--target simulator app` or `--target device app`. The dependency prefixes and host tools are cached, so an app build after a source change is incremental.
+- Use `build_files/ios/local_build.sh --target simulator smoke` for the render gate. It creates temporary simulators and deletes them afterwards; do not leave simulators behind.
+- See the Local Mac build section of `docs/ios/HANDOFF.md` for the layout.
+
 ### Verify red, green, and the build
 
 - Run the same reproduction again after the fix and confirm that it passes.

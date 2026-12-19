@@ -11,6 +11,7 @@ import argparse
 import csv
 from dataclasses import asdict, dataclass
 import json
+import os
 from pathlib import Path
 import plistlib
 import re
@@ -20,10 +21,13 @@ import tempfile
 from typing import Iterable, Sequence
 
 
+# Build products live outside the checkout. local_build.sh uses the same root.
+BULK_ROOT = Path(os.environ.get("BLENDER_IOS_ROOT", "/Users/Shared/blender-ios"))
 SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 RUN_ID_PATTERN = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{7,40}-[a-z0-9-]+$")
 PRIVATE_PATH_PATTERNS = (
-    ("PATH-PRIVATE", re.compile(r"/Users/[^/\s]+/"), "private user path"),
+    # /Users/Shared holds the bulk root and belongs to no user.
+    ("PATH-PRIVATE", re.compile(r"/Users/(?!Shared/)[^/\s]+/"), "private user path"),
     ("PATH-TEMP", re.compile(r"/var/folders/[^\s\"']+"), "ephemeral macOS path"),
 )
 SIGNING_NAMES = {"_CodeSignature", "embedded.mobileprovision"}
@@ -116,9 +120,7 @@ def audit_manifest(path: Path) -> list[Finding]:
                 )
         for key in ("bulk", "artifact"):
             value = paths.get(key)
-            if isinstance(value, str) and not value.startswith(
-                "/Volumes/BlenderBuild/blender-ios"
-            ):
+            if isinstance(value, str) and not value.startswith(str(BULK_ROOT)):
                 add_finding(
                     findings,
                     "MANIFEST-STORAGE",
