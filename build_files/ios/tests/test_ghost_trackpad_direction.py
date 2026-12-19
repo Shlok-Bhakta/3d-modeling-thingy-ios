@@ -169,6 +169,20 @@ class TrackpadDirectionDefaultTests(unittest.TestCase):
         self.assertLess(natural, guard)
         self.assertLess(guard, saved)
 
+    def test_first_launch_leaves_load_previous_settings_available(self) -> None:
+        body = method(WM_PLATFORM.read_text(),
+                      "static void wm_init_ios_trackpad_scroll_direction()\n{")
+        natural = body.index("U.trackpad_scroll_direction = USER_TRACKPAD_SCROLL_DIR_NATURAL;")
+        userpref = body.index("BLENDER_USERPREF_FILE")
+        existing = body.index("if (!BLI_exists(userpref))")
+        saved = body.index("BKE_blendfile_userdef_write_all(nullptr)")
+        # Saving before this version has preferences hides Quick Setup's Load Previous Settings
+        # (simulator_settings_location.py, fresh and upgrade). Quick Setup saves the value.
+        self.assertLess(natural, userpref)
+        self.assertLess(userpref, existing)
+        self.assertLess(existing, saved)
+        self.assertIn("return;", body[existing:saved])
+
 
 if __name__ == "__main__":
     unittest.main()
