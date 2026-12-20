@@ -25,6 +25,10 @@ namespace blender {
  *
  * iOS usually ends Blender without a normal quit, so preferences are not saved on exit. Save
  * now, and only mark the change as done once the preferences are on disk.
+ *
+ * Until this version has saved preferences, only change the value in memory. Writing them would
+ * hide Quick Setup's Load Previous Settings after an app update; Quick Setup saves the value
+ * when the user continues.
  */
 static void wm_init_ios_trackpad_scroll_direction()
 {
@@ -42,6 +46,11 @@ static void wm_init_ios_trackpad_scroll_direction()
     U.trackpad_scroll_direction = USER_TRACKPAD_SCROLL_DIR_NATURAL;
     /* Factory startup must not overwrite the saved preferences. */
     if (G.background || (G.f & G_FLAG_USERPREF_NO_SAVE_ON_EXIT)) {
+      return;
+    }
+    char userpref[FILE_MAX];
+    BLI_path_join(userpref, sizeof(userpref), config_dir->c_str(), BLENDER_USERPREF_FILE);
+    if (!BLI_exists(userpref)) {
       return;
     }
     if (!BKE_blendfile_userdef_write_all(nullptr)) {
