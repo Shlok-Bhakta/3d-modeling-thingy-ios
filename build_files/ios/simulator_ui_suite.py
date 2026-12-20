@@ -167,6 +167,12 @@ def select(only: list[str], skip: list[str], skip_tags: list[str]) -> list[Case]
             and not case.tags & set(skip_tags)]
 
 
+def device_hub_running() -> bool:
+    """While Xcode's DeviceHub is open, hardware keys injected into a simulator do not
+    reach the app, so the keyboard checks in hardware-input fail."""
+    return subprocess.run(["pgrep", "-x", "DeviceHub"], stdout=subprocess.DEVNULL).returncode == 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -191,6 +197,9 @@ def main() -> int:
     app = args.app.resolve()
     if not (app / "Info.plist").is_file():
         parser.error(f"not an app bundle: {app}")
+    if device_hub_running():
+        parser.error("quit DeviceHub first: while it is open, injected keys do not reach "
+                     "the app")
     root = args.output.resolve()
     root.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("MAESTRO_CLI_NO_ANALYTICS", "1")

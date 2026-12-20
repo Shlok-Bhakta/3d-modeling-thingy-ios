@@ -129,6 +129,10 @@ results. `--ui-case NAME` runs a single case. The YAML flows in
 `build_files/ios/maestro/` only take screenshots for recordings and review, so
 the suite does not run them.
 
+Quit DeviceHub (Xcode 27.3's replacement for Simulator.app) before a UI run.
+While it is open, hardware keys injected into a simulator do not reach the app,
+so the suite refuses to start.
+
 Two checks are left out on Xcode 27.3:
 
 - `hardware-input` skips `wheel-alt`. Holding Alt during a wheel event needs the

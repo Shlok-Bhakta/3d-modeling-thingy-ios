@@ -3,10 +3,14 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
+import contextlib
+import io
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 IOS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(IOS))
@@ -59,6 +63,20 @@ class SimulatorUISuiteTests(unittest.TestCase):
         self.assertNotIn("file-drop", [c.name for c in suite.select([], ["file-drop"], [])])
         with self.assertRaises(SystemExit):
             suite.select(["no-such-case"], [], [])
+
+    def test_refuses_to_run_while_device_hub_is_open(self) -> None:
+        app = Path(self.enterContext(tempfile.TemporaryDirectory())) / "Blender.app"
+        app.mkdir()
+        (app / "Info.plist").write_text("")
+        argv = ["simulator_ui_suite.py", "--app", str(app), "--output", str(app.parent / "out")]
+        with mock.patch.object(suite, "device_hub_running", return_value=True), \
+                mock.patch.object(sys, "argv", argv), \
+                mock.patch.object(suite, "run_case") as run_case, \
+                contextlib.redirect_stderr(io.StringIO()) as stderr, \
+                self.assertRaises(SystemExit):
+            suite.main()
+        run_case.assert_not_called()
+        self.assertIn("quit DeviceHub", stderr.getvalue())
 
 
 if __name__ == "__main__":
