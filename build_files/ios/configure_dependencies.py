@@ -13,7 +13,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import plistlib
 import shlex
 import shutil
 import subprocess
@@ -21,9 +20,8 @@ import sys
 from typing import Mapping, Sequence
 
 
-CANONICAL_VOLUME = Path("/Volumes/BlenderBuild")
-CANONICAL_BULK = CANONICAL_VOLUME / "blender-ios"
-EXPECTED_VOLUME_UUID = "EC4DA5DD-B2A4-4056-934E-5B703096BEF1"
+# Build products live outside the checkout. local_build.sh uses the same root.
+CANONICAL_BULK = Path(os.environ.get("BLENDER_IOS_ROOT", "/Users/Shared/blender-ios"))
 DONOR_SHA = "a1de44dd54af75a4c8c4a29a5fed2a1334a87446"
 TOOL_PATHS = (
     "/opt/homebrew/opt/bison/bin",
@@ -68,16 +66,6 @@ def tree_digest(paths: Sequence[Path]) -> str:
 def cache_key_for_inputs(inputs: Mapping[str, str]) -> str:
     payload = json.dumps(dict(inputs), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(payload.encode()).hexdigest()
-
-
-def volume_uuid() -> str:
-    result = subprocess.run(
-        ["diskutil", "info", "-plist", str(CANONICAL_VOLUME)],
-        check=True,
-        capture_output=True,
-    )
-    document = plistlib.loads(result.stdout)
-    return str(document.get("VolumeUUID", ""))
 
 
 def find_build_python() -> tuple[Path, str]:
@@ -150,13 +138,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = parse_arguments(sys.argv[1:] if argv is None else argv)
     repository = arguments.repository.resolve()
     bulk_root = arguments.bulk_root.resolve()
-    if bulk_root != CANONICAL_BULK:
-        raise SystemExit(f"bulk root must be exactly {CANONICAL_BULK}")
-    if not os.path.ismount(CANONICAL_VOLUME):
-        raise SystemExit(f"bulk volume is not mounted: {CANONICAL_VOLUME}")
-    actual_uuid = volume_uuid()
-    if actual_uuid != EXPECTED_VOLUME_UUID:
-        raise SystemExit(f"bulk volume UUID changed: {actual_uuid}")
+    if bulk_root != CANONICAL_BULK.resolve():
+        raise SystemExit(f"bulk root must be exactly {CANONICAL_BULK} (set BLENDER_IOS_ROOT)")
     if arguments.threads < 1 or arguments.threads > 2:
         raise SystemExit("dependency configure permits 1 or 2 threads on this host")
 
