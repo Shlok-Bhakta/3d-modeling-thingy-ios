@@ -26,12 +26,13 @@ class AgentWorkflowTests(unittest.TestCase):
         self.assertIn("Do not create a GitHub issue unless the user asks", guidance)
         self.assertIn("Use a `story/`, `feat/`, or `refactor/` branch", guidance)
 
-    def test_agents_require_one_silent_ci_watcher(self) -> None:
+    def test_agents_gate_merges_on_the_local_mac_run(self) -> None:
         guidance = AGENTS.read_text()
 
-        self.assertIn("gh run watch <run-id>", guidance)
-        self.assertIn("--interval 1800 --exit-status", guidance)
-        self.assertIn("Do not poll CI in a loop", guidance)
+        self.assertIn("GitHub Actions does not run on this repository", guidance)
+        self.assertIn("local_build.sh --target simulator test app smoke ui", guidance)
+        self.assertIn("Do not hand off until the gate passes", guidance)
+        self.assertNotIn("gh run watch", guidance)
 
 
 if __name__ == "__main__":

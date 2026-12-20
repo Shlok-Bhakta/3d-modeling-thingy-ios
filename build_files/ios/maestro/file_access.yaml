@@ -21,7 +21,7 @@ name: Blender iOS file location selection and return
 - waitForAnimationToEnd
 - takeScreenshot: blender-ios-folder-picker
 - tapOn:
-    point: 84%,29%
+    point: 92%,28%
 - extendedWaitUntil:
     visible:
       id: blender_file_browser_add_location
@@ -34,7 +34,7 @@ name: Blender iOS file location selection and return
 - waitForAnimationToEnd
 - takeScreenshot: blender-ios-folder-picker
 - tapOn:
-    point: 84%,29%
+    point: 92%,28%
 - extendedWaitUntil:
     visible:
       id: blender_file_browser_add_location
@@ -47,7 +47,7 @@ name: Blender iOS file location selection and return
 - waitForAnimationToEnd
 - takeScreenshot: blender-ios-folder-picker
 - tapOn:
-    point: 84%,29%
+    point: 92%,28%
 - extendedWaitUntil:
     visible:
       id: blender_file_browser_add_location

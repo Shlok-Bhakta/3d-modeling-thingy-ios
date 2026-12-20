@@ -260,9 +260,15 @@ class Simulator:
     def aim(self, target: list[float]) -> dict:
         """Drag the relative cursor onto `target`, measuring where it lands each time."""
         state = self.state(0.0)
-        if state["pointer"][0] is None:
+        # A freshly booted simulator can drop the first touches, so nudge until Blender has
+        # seen the pointer at least once.
+        for attempt in range(6):
+            if state["pointer"][0] is not None:
+                break
+            if attempt == 5:
+                raise RuntimeError("Blender never received a pointer move from the touch slides")
             self.send(slide((0.5, 0.5), (0.01, 0.01), steps=6))
-            state = self.state(0.6)
+            state = self.state(1.0)
         for _ in range(8):
             dx, dy = cursor_delta(state, target)
             if abs(dx * state["width"]) < 12 and abs(dy * state["height"]) < 12:

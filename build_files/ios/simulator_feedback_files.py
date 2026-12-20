@@ -50,6 +50,9 @@ SHARED_DOCUMENT = "shared-from-discord.blend"
 FIXTURE_SOURCE = Path(__file__).with_name("file_access_provider_fixture.mm")
 # A healthy main loop ticks every 0.2 s. Longer gaps read as a frozen app.
 STALL_LIMIT = 2.0
+# An EEVEE F12 render holds the main loop until it finishes, as it does in desktop Blender, so
+# the render check fails for EEVEE. simulator_ui_suite.py runs it with --render-engine CYCLES.
+RENDER_ENGINES = ("BLENDER_EEVEE", "CYCLES")
 SAVE_LIMIT = 5.0
 ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
 GZIP_MAGIC = b"\x1f\x8b"
@@ -628,11 +631,11 @@ result["filepath"] = bpy.data.filepath
             "problems": problems}
 
 
-def check_render(session: Session, cycles: int) -> dict:
+def check_render(session: Session, cycles: int, engines=RENDER_ENGINES) -> dict:
     session.launch()
     session.command('bpy.ops.wm.read_homefile()\n')
     renders, problems = [], []
-    for engine in ("BLENDER_EEVEE", "CYCLES"):
+    for engine in engines:
         for cycle in range(cycles):
             done = session.tmp / "feedback-render-done.txt"
             done.unlink(missing_ok=True)
@@ -783,6 +786,8 @@ def main() -> int:
     parser.add_argument("--host-blender", action="append", default=[], type=Path,
                         help="macOS Blender.app or binary used to load the iOS files")
     parser.add_argument("--render-cycles", type=int, default=2)
+    parser.add_argument("--render-engine", action="append", choices=RENDER_ENGINES,
+                        help="Engines for the render check (default: both)")
     parser.add_argument("--skip-install", action="store_true")
     args = parser.parse_args()
     app = args.app.resolve()
@@ -809,7 +814,8 @@ def main() -> int:
             elif check == "save":
                 report[check] = check_save(session)
             elif check == "render":
-                report[check] = check_render(session, args.render_cycles)
+                report[check] = check_render(session, args.render_cycles,
+                                             args.render_engine or RENDER_ENGINES)
             elif check == "button-placement":
                 report[check] = check_button_placement(session)
             else:

@@ -104,13 +104,31 @@ def viewport_target(state):
 def drag_events(source, target, steps=24):
     """Long-press the source until UIKit lifts the drag, carry it to target and drop."""
     events = [dict(points=[source], phase=1, wait=.1)]
-    events += [dict(points=[source], phase=6, wait=.15) for _ in range(8)]
+    # Hold for 2.4 s. On the iOS 27.3 Simulator UIKit does not lift the drag after 1.2 s.
+    events += [dict(points=[source], phase=6, wait=.15) for _ in range(16)]
     for step in range(1, steps + 1):
         point = [source[i] + (target[i] - source[i]) * step / steps for i in range(2)]
         events.append(dict(points=[point], phase=6, wait=.05))
     events += [dict(points=[target], phase=6, wait=.15) for _ in range(5)]
     events.append(dict(points=[target], phase=2, wait=.1))
     return events
+
+
+def drag_until_ended(send, events, report, attempts=2, timeout=10):
+    """Send the drag and return the source's report once the session ends.
+
+    The first long press after a simulator boots sometimes never starts a UIKit drag.
+    Try again in that case, as a person would. A drag that began and then did not end
+    is a real failure, so it is not retried."""
+    for attempt in range(attempts):
+        send(events)
+        try:
+            return wait_for(lambda: (s := report()) and 'ended' in s and s,
+                            'the drag session to end', timeout)
+        except RuntimeError:
+            if attempt == attempts - 1 or (report() or {}).get('began'):
+                raise
+            print('the long press did not start a drag; trying again', flush=True)
 
 
 def return_key():
@@ -190,9 +208,8 @@ def exercise(app, device, output, mode, skip_install):
     def send(events):
         run(helper, device, input=json.dumps(events), env=hid_environment, timeout=60)
 
-    send(drag_events(chip['center'], viewport_target(ready)))
-    drag = wait_for(lambda: (s := read_json(folder / 'source.json')) and 'ended' in s and s,
-                    'the drag session to end', 10)
+    drag = drag_until_ended(send, drag_events(chip['center'], viewport_target(ready)),
+                            lambda: read_json(folder / 'source.json'))
     if not drag.get('began'):
         raise RuntimeError('the HID long press did not start a UIKit drag session')
     time.sleep(2)

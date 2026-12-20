@@ -33,6 +33,26 @@ class SimulatorFileDropTests(unittest.TestCase):
         self.assertGreaterEqual(held, 1.0)
         self.assertEqual(events[-1], dict(points=[[.5, .5]], phase=2, wait=.1))
 
+    def test_a_drag_that_never_began_is_tried_again(self) -> None:
+        sent = []
+        drag = drop.drag_until_ended(
+            sent.append, ['drag'],
+            lambda: dict(began=True, ended='copy') if len(sent) == 2 else None, timeout=.05)
+        self.assertEqual(drag['ended'], 'copy')
+        self.assertEqual(sent, [['drag'], ['drag']])
+
+    def test_a_drag_that_began_but_did_not_end_is_not_tried_again(self) -> None:
+        sent = []
+        with self.assertRaises(RuntimeError):
+            drop.drag_until_ended(sent.append, ['drag'], lambda: dict(began=True), timeout=.05)
+        self.assertEqual(sent, [['drag']])
+
+    def test_a_drag_gives_up_after_its_attempts(self) -> None:
+        sent = []
+        with self.assertRaises(RuntimeError):
+            drop.drag_until_ended(sent.append, ['drag'], lambda: None, timeout=.05)
+        self.assertEqual(len(sent), 2)
+
     def test_a_cancelled_drop_fails_even_without_other_problems(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'in-place.obj'

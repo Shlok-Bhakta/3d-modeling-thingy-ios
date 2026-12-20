@@ -40,6 +40,15 @@ def booted_devices() -> list[tuple[str, str]]:
     return devices
 
 
+def is_iphone(udid: str) -> bool:
+    result = run("xcrun", "simctl", "list", "devices", "--json")
+    for runtime_devices in json.loads(result.stdout)["devices"].values():
+        for device in runtime_devices:
+            if device["udid"] == udid:
+                return "iPhone" in device.get("deviceTypeIdentifier", device["name"])
+    return False
+
+
 def lifecycle_source(marker: Path, window_kind: str = "render") -> str:
     open_window = WINDOW_KINDS[window_kind]
     return f"""import bpy
@@ -77,8 +86,10 @@ def lifecycle_expression(marker: Path, window_kind: str = "render") -> str:
     return f"exec({lifecycle_source(marker, window_kind)!r})"
 
 
-def maestro_flow(cycles: int = WINDOW_CYCLES) -> str:
-    commands: list[str] = []
+def maestro_flow(cycles: int = WINDOW_CYCLES, landscape: bool = False) -> str:
+    # Blender runs landscape-only on iPhone. Rotate the simulator to match, or Maestro taps
+    # the close button's landscape coordinates in portrait space and misses it.
+    commands: list[str] = ["- setOrientation: LANDSCAPE_LEFT"] if landscape else []
     for _ in range(cycles):
         commands.extend(
             [
@@ -108,7 +119,7 @@ def exercise_device(app: Path, bundle_id: str, udid: str, name: str, window_kind
 
     with tempfile.TemporaryDirectory(prefix="blender-ios-window-lifecycle-") as directory:
         flow = Path(directory) / "window-lifecycle.yaml"
-        flow.write_text(f"appId: {bundle_id}\n---\n{maestro_flow()}")
+        flow.write_text(f"appId: {bundle_id}\n---\n{maestro_flow(landscape=is_iphone(udid))}")
         run(
             "xcrun",
             "simctl",
