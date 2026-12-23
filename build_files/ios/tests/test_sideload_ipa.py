@@ -16,13 +16,14 @@ IOS_DIR = Path(__file__).resolve().parents[1]
 if str(IOS_DIR) not in sys.path:
     sys.path.insert(0, str(IOS_DIR))
 
-from package_sideload_ipa import RELEASE_APP_NAME, PackagingError, package_sideload_ipa
+from package_sideload_ipa import DEV, RELEASE, PackagingError, package_sideload_ipa
 
 
 class SideloadIpaTests(unittest.TestCase):
     def make_bundle(self, root: Path, framework_count: int = 74) -> Path:
         bundle = root / "Blender.app"
         bundle.mkdir()
+        (bundle / "modeling3d60x60@2x.png").write_bytes(b"icon")
         with (bundle / "Info.plist").open("wb") as handle:
             plistlib.dump(
                 {
@@ -80,26 +81,32 @@ class SideloadIpaTests(unittest.TestCase):
                 self.assertTrue(all(name.startswith("Payload/") for name in names))
                 self.assertIn("Payload/Blender.app/Blender", names)
                 plist = plistlib.loads(archive.read("Payload/Blender.app/Info.plist"))
-            self.assertEqual(plist["CFBundleIdentifier"], "test.blenderfoundation.blender.ios")
+            self.assertEqual(plist["CFBundleIdentifier"], "test.blenderfoundation.blender.ios.dev")
+            icon = plist["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconName"]
+            self.assertEqual(icon, "devblender")
+            self.assertIn("Payload/Blender.app/Assets.car", names)
+            self.assertFalse([name for name in names if "modeling3d" in name])
             self.assertEqual(plist["CFBundleName"], "DevBlender")
             self.assertEqual(plist["CFBundleDisplayName"], "DevBlender")
             self.assertEqual(plist["CFBundleExecutable"], "Blender")
 
     def test_release_uses_the_public_app_name(self) -> None:
-        # Releases keep the sideload bundle ID so installed copies update in place.
+        # Releases keep this bundle ID so installed copies update in place. DevBlender needs
+        # another one, or installing it would replace the release.
+        self.assertNotEqual(DEV.bundle_id, RELEASE.bundle_id)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             output = root / "3D-Modeling-Thingy.ipa"
 
             package_sideload_ipa(self.make_bundle(root), output, root / "staging",
-                                 app_name=RELEASE_APP_NAME)
+                                 identity=RELEASE)
 
             with zipfile.ZipFile(output) as archive:
                 plist = plistlib.loads(archive.read("Payload/Blender.app/Info.plist"))
-            self.assertEqual(RELEASE_APP_NAME, "3D Modeling Thingy")
+                self.assertIn("Payload/Blender.app/modeling3d60x60@2x.png", archive.namelist())
             self.assertEqual(plist["CFBundleIdentifier"], "test.blenderfoundation.blender.ios")
-            self.assertEqual(plist["CFBundleName"], RELEASE_APP_NAME)
-            self.assertEqual(plist["CFBundleDisplayName"], RELEASE_APP_NAME)
+            self.assertEqual(plist["CFBundleName"], "3D Modeling Thingy")
+            self.assertEqual(plist["CFBundleDisplayName"], "3D Modeling Thingy")
             self.assertEqual(plist["CFBundleExecutable"], "Blender")
 
     def test_rejects_loose_static_or_shared_libraries(self) -> None:

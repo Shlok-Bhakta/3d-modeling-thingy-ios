@@ -8,6 +8,7 @@
 
 #include "GHOST_IOSVirtualPointer.hh"
 
+#include "GHOST_IOSTouchMode.hh"
 #include "GHOST_SystemIOS.hh"
 #include "GHOST_WindowIOS.hh"
 
@@ -50,6 +51,7 @@ class GHOST_IOSVirtualPointer::Impl {
  public:
   explicit Impl(GHOST_SystemIOS *system) : system_(system)
   {
+    state_.setTouchMode(GHOST_IOSTouchMode_enabled());
     mice_ = [[NSMutableSet alloc] init];
     const std::weak_ptr<int> lifetime = callback_lifetime_;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
@@ -353,7 +355,8 @@ class GHOST_IOSVirtualPointer::Impl {
 
     window_->getClientBounds(bounds);
     if (GHOST_IOSInputTuning::pointer_always_wrap &&
-        state_.source() != GHOST_IOSPointerSource::Hardware)
+        state_.source() != GHOST_IOSPointerSource::Hardware &&
+        !(state_.touchMode() && state_.source() == GHOST_IOSPointerSource::Finger))
     {
       state_.wrapToBounds(bounds.l_, bounds.t_, bounds.r_, bounds.b_, 2.0, true, true);
     }
@@ -375,7 +378,9 @@ class GHOST_IOSVirtualPointer::Impl {
       /* On-screen modifiers must reach Blender before the press they apply to. */
       window_->modifierBeltPointerButton(true);
     }
-    system_->pushEvent(std::make_unique<GHOST_EventButton>(system_->getMilliSeconds(),
+    system_->pushEvent(std::make_unique<GHOST_EventButton>(click_time_ms_ != 0 ?
+                                                               click_time_ms_ :
+                                                               system_->getMilliSeconds(),
                                                            down ? GHOST_kEventButtonDown :
                                                                   GHOST_kEventButtonUp,
                                                            window_,
@@ -438,6 +443,8 @@ class GHOST_IOSVirtualPointer::Impl {
   GHOST_SystemIOS *system_ = nullptr;
   GHOST_WindowIOS *window_ = nullptr;
   GHOST_IOSVirtualPointerState state_;
+  /** Time for the button events of a click in progress, or 0 to use the current time. */
+  uint64_t click_time_ms_ = 0;
   GHOST_TGrabCursorMode grab_mode_ = GHOST_kGrabDisable;
   CAShapeLayer *cursor_layer_ = nil;
   GHOSTIOSPointerHider *pointer_hider_ = nil;
@@ -521,6 +528,17 @@ void GHOST_IOSVirtualPointer::setSource(const GHOST_IOSPointerSource source)
   impl_->updateCursorLayer();
 }
 
+void GHOST_IOSVirtualPointer::setTouchMode(const bool enabled)
+{
+  impl_->state_.setTouchMode(enabled);
+  impl_->updateCursorLayer();
+}
+
+bool GHOST_IOSVirtualPointer::touchMode() const
+{
+  return impl_->state_.touchMode();
+}
+
 void GHOST_IOSVirtualPointer::button(const GHOST_TButton button,
                                      const bool down,
                                      const GHOST_TabletData &tablet)
@@ -537,6 +555,15 @@ void GHOST_IOSVirtualPointer::click(const GHOST_TButton button,
 {
   this->button(button, true, tablet);
   this->button(button, false, tablet);
+}
+
+void GHOST_IOSVirtualPointer::click(const GHOST_TButton button,
+                                    const GHOST_TabletData &tablet,
+                                    const uint64_t time_ms)
+{
+  impl_->click_time_ms_ = time_ms;
+  this->click(button, tablet);
+  impl_->click_time_ms_ = 0;
 }
 
 void GHOST_IOSVirtualPointer::clearButtons()

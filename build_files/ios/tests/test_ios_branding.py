@@ -86,6 +86,14 @@ class IconTests(unittest.TestCase):
         self.assertTrue((package / "Assets" / "Cube.svg").is_file())
 
 
+    def test_devblender_icon_is_the_same_cube_in_another_color(self) -> None:
+        release = json.loads((IOS_RELEASE / "modeling3d.icon" / "icon.json").read_text())
+        dev = json.loads((IOS_RELEASE / "devblender.icon" / "icon.json").read_text())
+        self.assertNotEqual(dev["fill"], release["fill"])
+        self.assertEqual(dev["groups"], release["groups"])
+        self.assertTrue((IOS_RELEASE / "devblender.icon" / "Assets" / "Cube.svg").is_file())
+
+
 class FirstLaunchTests(unittest.TestCase):
     def test_first_launch_guide_is_gone(self) -> None:
         ghost = REPOSITORY / "intern" / "ghost" / "intern"

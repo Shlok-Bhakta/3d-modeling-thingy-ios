@@ -4,7 +4,8 @@
 
 /** \file
  * \ingroup GHOST
- * Native on-screen Shift, Ctrl, Alt, Cmd, Esc and Return keys for touch and Apple Pencil.
+ * Native on-screen Shift, Ctrl, Alt, Cmd, Esc and Return keys for touch and Apple Pencil, the
+ * switch between the finger cursor and touch mode, and a link to the user guide.
  *
  * The belt is a small handle that can be dragged to any corner of the screen. Tapping it shows
  * the keys. Each modifier key can be held like a hardware key, tapped to apply to the next click,
@@ -17,6 +18,7 @@
 #import <os/log.h>
 
 #include "GHOST_IOSModifierBelt.hh"
+#include "GHOST_IOSTouchMode.hh"
 
 #include <cstdlib>
 #include <cstring>
@@ -36,8 +38,6 @@ static constexpr CGFloat belt_padding = 4.0f;
 static constexpr CGFloat handle_size = 44.0f;
 static constexpr CGFloat key_width = 58.0f;
 static constexpr CGFloat edge_inset = 12.0f;
-/** Keep the bottom corners clear of Blender's status bar. */
-static constexpr CGFloat bottom_inset = 40.0f;
 /** Opacity while the app's finger cursor is over the belt. */
 static constexpr CGFloat cursor_over_alpha = 0.3f;
 
@@ -69,6 +69,8 @@ static const GHOST_IOSBeltActionKeyInfo GHOST_IOS_ACTION_KEYS[] = {
     {GHOST_IOSBeltKey::Return, @"return", @"Return", @"blender_key_return",
      @"Confirms the current tool"},
 };
+
+static NSString *const GHOST_IOSTouchModeChanged = @"GHOST_IOSTouchModeChanged";
 
 static os_log_t GHOST_IOSModifierBeltLog()
 {
@@ -121,6 +123,8 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
 - (instancetype)initWithActionKey:(const GHOST_IOSBeltActionKeyInfo &)info
                          delegate:(id<GHOSTIOSModifierBeltDelegate>)delegate;
 - (void)cancelTracking;
+/** Stop sending events; the window is going away. */
+- (void)detach;
 - (void)setMode:(GHOST_IOSModifierMode)mode;
 - (GHOST_IOSModifier)modifier;
 @end
@@ -312,6 +316,12 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
   [delegate_ modifierBeltKeyCancelled:modifier_];
 }
 
+- (void)detach
+{
+  tracked_touch_ = nil;
+  delegate_ = nil;
+}
+
 - (BOOL)accessibilityActivate
 {
   if (is_action_) {
@@ -331,6 +341,64 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
 /** \} */
 
 /* -------------------------------------------------------------------- */
+/** \name Touch Mode and Help Keys
+ * \{ */
+
+/** The user guide. Its front page links to the common questions. */
+static NSString *const GHOST_IOSHelpURL = @"https://shlok-bhakta.github.io/3d-modeling-thingy-ios/";
+
+static UIButton *GHOST_IOSBeltButton(NSString *identifier, NSString *label, NSString *hint)
+{
+  UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+  button.translatesAutoresizingMaskIntoConstraints = NO;
+  button.accessibilityIdentifier = identifier;
+  button.accessibilityLabel = label;
+  button.accessibilityHint = hint;
+  [NSLayoutConstraint activateConstraints:@[
+    [button.widthAnchor constraintEqualToConstant:key_width],
+    [button.heightAnchor constraintEqualToConstant:handle_size],
+  ]];
+  return button;
+}
+
+static void GHOST_IOSBeltButtonUpdate(UIButton *button,
+                                      NSString *symbol,
+                                      NSString *title,
+                                      const bool highlighted)
+{
+  UIButtonConfiguration *configuration = [UIButtonConfiguration plainButtonConfiguration];
+  configuration.image = GHOST_IOSModifierSymbol(symbol, 15.0f);
+  configuration.imagePlacement = NSDirectionalRectEdgeTop;
+  configuration.imagePadding = 1.0f;
+  configuration.contentInsets = NSDirectionalEdgeInsetsZero;
+  configuration.baseForegroundColor = UIColor.whiteColor;
+  configuration.attributedTitle = [[[NSAttributedString alloc]
+      initWithString:title
+          attributes:@{
+            NSFontAttributeName : [UIFont systemFontOfSize:11.0f weight:UIFontWeightSemibold]
+          }] autorelease];
+  configuration.cornerStyle = UIButtonConfigurationCornerStyleFixed;
+  configuration.background.cornerRadius = 12.0f;
+  configuration.background.backgroundColor = highlighted ?
+                                                 UIColor.systemBlueColor :
+                                                 [UIColor colorWithWhite:1.0f alpha:0.10f];
+  button.configuration = configuration;
+}
+
+/** Show the mode in use, not the one a tap switches to. */
+static void GHOST_IOSTouchModeButtonUpdate(UIButton *button)
+{
+  const bool enabled = GHOST_IOSTouchMode_enabled();
+  GHOST_IOSBeltButtonUpdate(button,
+                            enabled ? @"hand.tap" : @"cursorarrow",
+                            enabled ? @"Touch" : @"Cursor",
+                            enabled);
+  button.accessibilityValue = enabled ? @"on" : @"off";
+}
+
+/** \} */
+
+/* -------------------------------------------------------------------- */
 /** \name Belt
  * \{ */
 
@@ -343,18 +411,23 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
   NSArray<GHOSTIOSModifierKeyView *> *keys_;
   /** #keys_ followed by Esc and Return, in belt order. */
   NSArray<GHOSTIOSModifierKeyView *> *all_keys_;
+  UIButton *touch_mode_button_;
+  UIButton *help_button_;
+  CGFloat bottom_left_inset_;
   NSArray<NSLayoutConstraint *> *corner_constraints_;
   UIPanGestureRecognizer *pan_;
   UITapGestureRecognizer *tap_;
   id keyboard_connect_observer_;
   id keyboard_disconnect_observer_;
+  id touch_mode_observer_;
   NSInteger corner_;
   GHOST_IOSModifierMode modes_[GHOST_IOS_MODIFIER_COUNT];
   BOOL expanded_;
   BOOL cursor_over_;
 }
 - (instancetype)initWithInputView:(UIView *)input_view
-                         delegate:(id<GHOSTIOSModifierBeltDelegate>)delegate;
+                         delegate:(id<GHOSTIOSModifierBeltDelegate>)delegate
+                  bottomLeftInset:(CGFloat)bottom_left_inset;
 - (void)teardown;
 - (void)setModes:(const GHOST_IOSModifierMode *)modes;
 - (void)setCursor:(CGPoint)point visible:(bool)visible;
@@ -364,12 +437,14 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
 
 - (instancetype)initWithInputView:(UIView *)input_view
                          delegate:(id<GHOSTIOSModifierBeltDelegate>)delegate
+                  bottomLeftInset:(CGFloat)bottom_left_inset
 {
   self = [super initWithFrame:CGRectZero];
   if (self == nil) {
     return nil;
   }
   delegate_ = delegate;
+  bottom_left_inset_ = bottom_left_inset;
   expanded_ = NO;
   cursor_over_ = NO;
   for (GHOST_IOSModifierMode &mode : modes_) {
@@ -405,9 +480,10 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
   handle_.layer.cornerRadius = handle_size * 0.5f;
   handle_.isAccessibilityElement = YES;
   handle_.accessibilityTraits = UIAccessibilityTraitButton;
-  handle_.accessibilityLabel = @"Modifier keys";
+  handle_.accessibilityLabel = @"Keys and tools";
   handle_.accessibilityHint =
-      @"Tap to show Shift, Ctrl, Alt, Cmd, Esc and Return. Drag to move to another corner.";
+      @"Tap to show Shift, Ctrl, Alt, Cmd, Esc, Return, touch mode and help. Drag to move to "
+      @"another corner.";
   handle_.accessibilityIdentifier = @"blender_modifier_belt_handle";
   handle_icon_ = [[UIImageView alloc] init];
   handle_icon_.translatesAutoresizingMaskIntoConstraints = NO;
@@ -432,6 +508,24 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
     [keys addObject:key];
   }
   all_keys_ = [keys copy];
+
+  touch_mode_button_ = [GHOST_IOSBeltButton(
+      @"blender_touch_mode",
+      @"Touch mode",
+      @"Switches between the finger cursor and acting where you touch") retain];
+  touch_mode_button_.hidden = YES;
+  [touch_mode_button_ addTarget:self
+                         action:@selector(handleTouchMode)
+               forControlEvents:UIControlEventTouchUpInside];
+  GHOST_IOSTouchModeButtonUpdate(touch_mode_button_);
+
+  help_button_ = [GHOST_IOSBeltButton(
+      @"blender_help", @"Help", @"Opens the user guide in your browser") retain];
+  help_button_.hidden = YES;
+  [help_button_ addTarget:self
+                   action:@selector(handleHelp)
+         forControlEvents:UIControlEventTouchUpInside];
+  GHOST_IOSBeltButtonUpdate(help_button_, @"questionmark.circle", @"Help", false);
 
   stack_ = [[UIStackView alloc] init];
   stack_.translatesAutoresizingMaskIntoConstraints = NO;
@@ -479,13 +573,48 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
                                                        object:nil
                                                         queue:NSOperationQueue.mainQueue
                                                    usingBlock:keyboard_changed] retain];
+  /* Every window has its own belt. */
+  touch_mode_observer_ = [[center
+      addObserverForName:GHOST_IOSTouchModeChanged
+                  object:nil
+                   queue:NSOperationQueue.mainQueue
+              usingBlock:^(NSNotification *) {
+                GHOST_IOSTouchModeButtonUpdate(belt->touch_mode_button_);
+              }] retain];
   [self updateKeyboardVisibility];
   return self;
+}
+
+- (void)handleTouchMode
+{
+  const bool enabled = !GHOST_IOSTouchMode_enabled();
+  GHOST_IOSTouchMode_setEnabled(enabled);
+  [delegate_ modifierBeltSetTouchMode:enabled];
+  [NSNotificationCenter.defaultCenter postNotificationName:GHOST_IOSTouchModeChanged object:nil];
+}
+
+- (void)handleHelp
+{
+  [self setExpanded:NO];
+  [UIApplication.sharedApplication openURL:[NSURL URLWithString:GHOST_IOSHelpURL]
+                                   options:@{}
+                         completionHandler:nil];
 }
 
 - (void)teardown
 {
   NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+  if (touch_mode_observer_ != nil) {
+    [center removeObserver:touch_mode_observer_];
+    [touch_mode_observer_ release];
+    touch_mode_observer_ = nil;
+  }
+  [touch_mode_button_ removeTarget:self action:NULL forControlEvents:UIControlEventAllEvents];
+  [help_button_ removeTarget:self action:NULL forControlEvents:UIControlEventAllEvents];
+  /* A key's touch can end after the window closed. */
+  for (GHOSTIOSModifierKeyView *key in all_keys_) {
+    [key detach];
+  }
   if (keyboard_connect_observer_ != nil) {
     [center removeObserver:keyboard_connect_observer_];
     [keyboard_connect_observer_ release];
@@ -510,6 +639,8 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
   [handle_icon_ release];
   [keys_ release];
   [all_keys_ release];
+  [touch_mode_button_ release];
+  [help_button_ release];
   [corner_constraints_ release];
   [pan_ release];
   [tap_ release];
@@ -533,13 +664,22 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
     [stack_ removeArrangedSubview:view];
     [view removeFromSuperview];
   }
+  /* Help and touch mode go at the far end, away from the keys that are used while working. */
   if ([self isLeftCorner]) {
     [stack_ addArrangedSubview:handle_];
+  }
+  else {
+    [stack_ addArrangedSubview:help_button_];
+    [stack_ addArrangedSubview:touch_mode_button_];
   }
   for (GHOSTIOSModifierKeyView *key in all_keys_) {
     [stack_ addArrangedSubview:key];
   }
-  if (![self isLeftCorner]) {
+  if ([self isLeftCorner]) {
+    [stack_ addArrangedSubview:touch_mode_button_];
+    [stack_ addArrangedSubview:help_button_];
+  }
+  else {
     [stack_ addArrangedSubview:handle_];
   }
 }
@@ -565,14 +705,16 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
       [self isTopCorner] ?
           [self.topAnchor constraintEqualToAnchor:safe_area.topAnchor constant:edge_inset] :
           [self.bottomAnchor constraintEqualToAnchor:safe_area.bottomAnchor
-                                            constant:-bottom_inset];
+                                            constant:[self isLeftCorner] ?
+                                                         -bottom_left_inset_ :
+                                                         -GHOST_IOS_BELT_BOTTOM_INSET];
   corner_constraints_ = [@[ horizontal, vertical ] retain];
   [NSLayoutConstraint activateConstraints:corner_constraints_];
 }
 
 - (void)updateHandle
 {
-  NSString *symbol = @"keyboard";
+  NSString *symbol = @"wrench.and.screwdriver";
   bool any_active = false;
   if (expanded_) {
     symbol = [self isLeftCorner] ? @"chevron.left" : @"chevron.right";
@@ -613,6 +755,10 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
                      for (GHOSTIOSModifierKeyView *key in all_keys_) {
                        key.hidden = !expanded;
                        key.alpha = expanded ? 1.0f : 0.0f;
+                     }
+                     for (UIButton *button in @[ touch_mode_button_, help_button_ ]) {
+                       button.hidden = !expanded;
+                       button.alpha = expanded ? 1.0f : 0.0f;
                      }
                      [self.superview layoutIfNeeded];
                    }
@@ -734,12 +880,15 @@ static UIImage *GHOST_IOSModifierSymbol(NSString *name, const CGFloat size)
  * \{ */
 
 NSObject *GHOST_IOSModifierBelt_create(UIView *input_view,
-                                       id<GHOSTIOSModifierBeltDelegate> delegate)
+                                       id<GHOSTIOSModifierBeltDelegate> delegate,
+                                       const CGFloat bottom_left_inset)
 {
   if (input_view == nil) {
     return nil;
   }
-  return [[GHOSTIOSModifierBeltView alloc] initWithInputView:input_view delegate:delegate];
+  return [[GHOSTIOSModifierBeltView alloc] initWithInputView:input_view
+                                                   delegate:delegate
+                                            bottomLeftInset:bottom_left_inset];
 }
 
 void GHOST_IOSModifierBelt_destroy(NSObject *belt)

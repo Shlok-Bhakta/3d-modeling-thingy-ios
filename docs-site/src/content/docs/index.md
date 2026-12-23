@@ -15,6 +15,9 @@ hero:
     - text: Install the app
       link: /3d-modeling-thingy-ios/install/
       icon: right-arrow
+    - text: Common questions
+      link: /3d-modeling-thingy-ios/faq/
+      icon: information
     - text: Read the limits
       link: /3d-modeling-thingy-ios/limitations/
       icon: open-book
@@ -31,9 +34,12 @@ It is not affiliated with or endorsed by the Blender Foundation.
 
 Your finger moves a cursor, like a trackpad. Drag one finger to aim, then tap
 anywhere to click where the cursor is. Two fingers orbit, a pinch zooms, and
-three fingers pan. The [touch guide](/3d-modeling-thingy-ios/controls/touch/)
+three fingers pan. You can also switch to tapping things directly. The [touch guide](/3d-modeling-thingy-ios/controls/touch/)
 lists every gesture, and the [short video guide](/3d-modeling-thingy-ios/controls/video-guide/)
 shows each one.
+
+Something not behaving? Check the [common questions](/3d-modeling-thingy-ios/faq/) first. In the app,
+the wrench button in a corner of the screen has a **Help** key that opens this page.
 
 Found a bug? [Open an issue on GitHub](https://github.com/Shlok-Bhakta/3d-modeling-thingy-ios/issues)
 with your device, iOS version, and the steps that caused it.
@@ -85,3 +91,9 @@ Start with the [installation guide](/3d-modeling-thingy-ios/install/), then
 learn the [touch controls](/3d-modeling-thingy-ios/controls/touch/).
 For modeling, materials, animation, and other Blender tools, use the
 [Blender Manual](https://docs.blender.org/manual/en/5.3/).
+
+## Like it? Leave a star
+
+The app is free and open source. If it's useful to you, pretty please
+[star it on GitHub](https://github.com/Shlok-Bhakta/3d-modeling-thingy-ios). It's the easiest way to help, and it helps
+other people find the app.

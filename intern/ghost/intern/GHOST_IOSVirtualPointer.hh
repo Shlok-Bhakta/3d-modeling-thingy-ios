@@ -39,12 +39,16 @@ class GHOST_IOSVirtualPointer {
                     const GHOST_TabletData &tablet = GHOST_TABLET_DATA_NONE);
   void warp(double x, double y);
   void setSource(GHOST_IOSPointerSource source);
+  void setTouchMode(bool enabled);
+  bool touchMode() const;
 
   void button(GHOST_TButton button,
               bool down,
               const GHOST_TabletData &tablet = GHOST_TABLET_DATA_NONE);
   void click(GHOST_TButton button,
              const GHOST_TabletData &tablet = GHOST_TABLET_DATA_NONE);
+  /** `time_ms` is when the finger landed, so a busy frame can't spoil a double-click. */
+  void click(GHOST_TButton button, const GHOST_TabletData &tablet, uint64_t time_ms);
   void clearButtons();
   void getButtons(GHOST_Buttons &buttons) const;
   /** UIKit's primary/secondary/middle bits, independent of touch and Pencil holds. */

@@ -21,8 +21,8 @@ open-document:  open a .blend from Files by tapping it in the Files app, and thr
                 load the document.
 button-placement: open the FBX import browser. The native Add Folder and close buttons must
                 not cover the browser's top bar, file list or Cancel/Open row, and the close
-                button must still close the window. Preferences keeps its close button in
-                the top-right corner.
+                button must still close the window. Preferences has its close button in the
+                bottom-left corner, clear of Blender's controls at the top right.
 
 A startup script inside the app's user config exposes a small command channel, so the
 app keeps its normal preferences. The script removes that probe when it finishes.
@@ -328,14 +328,14 @@ def evaluate_button_placement(buttons: dict[str, tuple[float, float, float, floa
 
 def evaluate_close_corner(buttons: dict[str, tuple[float, float, float, float]],
                           screen: tuple[float, float]) -> list[str]:
-    """Windows other than the file browser keep the close button in the top-right corner."""
+    """The top-right corner of Preferences holds the add-on menu, so the button is bottom left."""
     bounds = buttons.get(CLOSE_BUTTON_ID)
     if bounds is None:
         return ["the Preferences window has no close button"]
     center_x = (bounds[0] + bounds[2]) / 2
     center_y = (bounds[1] + bounds[3]) / 2
-    if center_x < screen[0] * 0.75 or center_y > screen[1] * 0.25:
-        return ["the Preferences close button left the top-right corner"]
+    if center_x > screen[0] * 0.25 or center_y < screen[1] * 0.75:
+        return ["the Preferences close button is not in the bottom-left corner"]
     return []
 
 
@@ -668,6 +668,22 @@ with bpy.context.temp_override(window=win, area=area):
             problems += evaluate_render(engine, gap, closed)
             if not closed:
                 session.maestro(f"render-close-retry-{engine.lower()}-{cycle}", close_flow())
+    if "CYCLES" in engines:
+        # A plain F12 has denoising on. OpenImageDenoise has no CPU device on iOS, and the render
+        # failed when Cycles asked for one.
+        failed = session.command('''scene = bpy.context.scene
+scene.render.engine = "CYCLES"
+scene.render.resolution_percentage = 10
+scene.cycles.samples = 2
+result["denoising"] = scene.cycles.use_denoising
+try:
+    bpy.ops.render.render()
+    result["error"] = ""
+except RuntimeError as ex:
+    result["error"] = str(ex)
+''')
+        if failed["error"] or not failed["denoising"]:
+            problems.append(f"Cycles did not render with its default denoising: {failed}")
     session.terminate()
     return {"renders": renders, "problems": problems}
 

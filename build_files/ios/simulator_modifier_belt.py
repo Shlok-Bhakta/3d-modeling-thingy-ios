@@ -13,8 +13,9 @@ the touches with real timing. The recorded presses must show:
 3. Alt combined with locked Ctrl,
 4. a tapped Cmd, which Blender sees as its OS key, on the next click only,
 5. no modifiers once everything is off,
+6. a click under the finger, not at the cursor, once touch mode is on,
 
-and the belt must remember the corner it was dragged to.
+and the belt must remember the corner it was dragged to and the touch mode choice.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from pathlib import Path
 BUNDLE_ID = ""
 DEVICE_TYPE = "com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5-12GB"
 CORNER_KEY = "GHOST_IOSModifierBeltCorner"
+TOUCH_MODE_KEY = "GHOST_IOSTouchMode"
 TOP_LEFT = 0
 
 EVENT_LOGGER = '''\
@@ -58,7 +60,8 @@ class IOS_OT_belt_event_log(bpy.types.Operator):
                 json.dump(_events, handle)
         if event.type in {'LEFTMOUSE', 'LEFT_SHIFT', 'LEFT_CTRL', 'LEFT_ALT', 'OSKEY'}:
             _trace.append([time.monotonic(), event.type, event.value, event.shift, event.ctrl,
-                           event.alt, event.oskey])
+                           event.alt, event.oskey, event.mouse_x / context.window.width,
+                           1 - event.mouse_y / context.window.height])
             with open(_trace_path, "w") as handle:
                 json.dump(_trace, handle)
         return {'PASS_THROUGH'}
@@ -114,6 +117,10 @@ OPEN_FLOW = '''\
     id: blender_modifier_alt
 - assertVisible:
     id: blender_modifier_command
+- assertVisible:
+    id: blender_touch_mode
+- assertVisible:
+    id: blender_help
 - takeScreenshot: modifier-belt-expanded
 '''
 
@@ -123,9 +130,14 @@ BELT_IDS = (
     "blender_modifier_control",
     "blender_modifier_alt",
     "blender_modifier_command",
+    "blender_touch_mode",
+    "blender_help",
 )
+SAFARI = "com.apple.mobilesafari"
 # A finger tap clicks at the virtual cursor, which starts in the middle of the window.
 VIEWPORT = (0.5, 0.5)
+# Away from the cursor, so a click there shows that touch mode is on.
+TOUCH_POINT = (0.3, 0.4)
 # Long enough between clicks that UIKit can't merge them into a double or triple tap.
 CLICK_GAP = 1.2
 
@@ -139,6 +151,7 @@ EXPECTED = [
     {"shift": False, "ctrl": False, "alt": False, "oskey": False},
     {"shift": False, "ctrl": False, "alt": False, "oskey": True},
     {"shift": False, "ctrl": False, "alt": False, "oskey": False},
+    {"shift": False, "ctrl": False, "alt": False, "oskey": False},
 ]
 
 
@@ -147,13 +160,24 @@ def run(*args: str, check: bool = True,
     return subprocess.run(args, check=check, capture_output=True, text=True, env=env)
 
 
-def validate(events: list[dict], corner: int | None) -> list[str]:
+def last_press(trace: list[list]) -> tuple[float, float] | None:
+    """Normalized position of the last left press, with the origin at the top left."""
+    presses = [entry for entry in trace if entry[1] == "LEFTMOUSE" and entry[2] == "PRESS"]
+    return tuple(presses[-1][7:9]) if presses else None
+
+
+def validate(events: list[dict], corner: int | None, touch_mode: bool | None,
+             touch_click: tuple[float, float] | None) -> list[str]:
     """Return the failed expectations. An empty list means the belt worked."""
     failures = []
     if events != EXPECTED:
         failures.append(f"click modifiers {events}, expected {EXPECTED}")
     if corner != TOP_LEFT:
         failures.append(f"belt corner {corner}, expected top left ({TOP_LEFT})")
+    if touch_mode is not True:
+        failures.append("touch mode was not remembered")
+    if touch_click is None or max(abs(a - b) for a, b in zip(touch_click, TOUCH_POINT)) > 0.01:
+        failures.append(f"touch mode clicked at {touch_click}, expected {TOUCH_POINT}")
     return failures
 
 
@@ -195,6 +219,7 @@ def touch_segments(centers: dict[str, tuple[float, float]]) -> list[list[dict]]:
     control = centers["blender_modifier_control"]
     alt = centers["blender_modifier_alt"]
     command = centers["blender_modifier_command"]
+    touch_mode = centers["blender_touch_mode"]
     handle = centers["blender_modifier_belt_handle"]
     # Drag the handle to the top-left quarter and let go.
     target = (0.12, 0.12)
@@ -216,6 +241,7 @@ def touch_segments(centers: dict[str, tuple[float, float]]) -> list[list[dict]]:
         tap(control, 0.2) + tap(VIEWPORT, 0.6),              # 7: plain
         tap(command, 0.2) + tap(VIEWPORT, 0.6),              # 8: Cmd latched
         tap(VIEWPORT, 0.2),                                  # 9: plain
+        tap(touch_mode, 0.2) + tap(TOUCH_POINT, 0.6),        # 10: under the finger
         tap(handle, 0.2) + drag,                             # collapse, then move
     ]
 
@@ -240,6 +266,34 @@ def wait_responsive(heartbeat: Path, steady: float = 3.0, timeout: float = 180.0
             return
         time.sleep(0.05)
     raise RuntimeError("Blender did not become responsive")
+
+
+def tap_help(udid: str, helper: Path, env: dict[str, str], heartbeat: Path, output: Path) -> bool:
+    """Open the belt in its new corner, tap Help and report whether Safari started."""
+    def centers() -> dict[str, tuple[float, float]]:
+        return element_centers(json.loads(run("maestro", "--device", udid, "hierarchy").stdout))[0]
+
+    def send(point: tuple[float, float]) -> None:
+        wait_responsive(heartbeat)
+        subprocess.run([str(helper), udid], input=json.dumps(tap(point, 0.2)), text=True, env=env,
+                       check=True)
+
+    def safari_running() -> bool:
+        return SAFARI in run("xcrun", "simctl", "spawn", udid, "launchctl", "list").stdout
+
+    if safari_running():
+        raise RuntimeError("Safari was already running on the new simulator")
+    send(centers()["blender_modifier_belt_handle"])
+    time.sleep(1.0)
+    send(centers()["blender_help"])
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        if safari_running():
+            time.sleep(4.0)
+            run("xcrun", "simctl", "io", udid, "screenshot", str(output / "help.png"), check=False)
+            return True
+        time.sleep(0.5)
+    return False
 
 
 def bundle_identifier(app: Path) -> str:
@@ -316,28 +370,33 @@ def main() -> int:
             check=False)
         if Path("/tmp/modifier-belt-moved.png").exists():
             shutil.move("/tmp/modifier-belt-moved.png", output / "modifier-belt-moved.png")
+        help_opened = tap_help(udid, helper, hid_env, heartbeat, output)
         events = json.loads(log_path.read_text())
         (output / "events.json").write_text(json.dumps(events, indent=2))
         trace = container / "tmp" / "belt-trace.json"
-        if trace.exists():
-            shutil.copy(trace, output / "trace.json")
+        shutil.copy(trace, output / "trace.json")
+        touch_click = last_press(json.loads(trace.read_text()))
 
         run("xcrun", "simctl", "terminate", udid, BUNDLE_ID, check=False)
         preferences = container / "Library" / "Preferences" / f"{BUNDLE_ID}.plist"
-        corner = None
+        corner = touch_mode = None
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline and corner is None:
             if preferences.exists():
-                corner = plistlib.loads(preferences.read_bytes()).get(CORNER_KEY)
+                stored = plistlib.loads(preferences.read_bytes())
+                corner = stored.get(CORNER_KEY)
+                touch_mode = stored.get(TOUCH_MODE_KEY)
             time.sleep(0.5)
 
-        failures = validate(events, corner)
+        failures = validate(events, corner, touch_mode, touch_click)
+        if not help_opened:
+            failures.append("the Help key did not open the browser")
         if failures:
             for failure in failures:
                 print(f"FAIL: {failure}", flush=True)
             return 1
-        print("PASS: latched, locked, combined and released modifiers; corner remembered",
-              flush=True)
+        print("PASS: latched, locked, combined and released modifiers; touch mode; help; "
+              "corner remembered", flush=True)
         return 0
     finally:
         run("xcrun", "simctl", "shutdown", udid, check=False)

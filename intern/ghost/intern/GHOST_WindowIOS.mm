@@ -15,6 +15,7 @@
 #include "GHOST_IOSModifierBelt.hh"
 #include "GHOST_IOSModifierLatch.hh"
 #include "GHOST_IOSPencilContact.hh"
+#include "GHOST_IOSTouchMode.hh"
 #include "GHOST_IOSTrackpadPinch.hh"
 #include "GHOST_IOSVirtualPointer.hh"
 #include "GHOST_SystemIOS.hh"
@@ -30,6 +31,7 @@
 #import <GameController/GameController.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
+#import <UIKit/UIGestureRecognizerSubclass.h>
 #import <UIKit/UIKit.h>
 #import <UIKit/UIPencilInteraction.h>
 
@@ -111,11 +113,14 @@ typedef struct UserInputEvent {
   CGPoint first_tap_point;
   BOOL has_first_tap_point;
   UITouchType touch_type;
+  NSTimeInterval touch_timestamp;
 }
 
 - (CGPoint)getScaledTouchPoint:(GHOST_WindowIOS *)window;
 - (CGPoint)getScaledFirstTapPoint:(GHOST_WindowIOS *)window;
 - (UITouchType)getTouchType;
+/** When the finger landed. The tap can arrive much later while Blender is busy. */
+- (NSTimeInterval)getTouchTimestamp;
 - (void)resetFirstTapPoint;
 
 @end
@@ -132,6 +137,7 @@ typedef struct UserInputEvent {
 {
   UITouch *touch = [touches anyObject];
   touch_type = touch != nil ? touch.type : UITouchTypeDirect;
+  touch_timestamp = touch != nil ? touch.timestamp : NSProcessInfo.processInfo.systemUptime;
   if (self.numberOfTapsRequired > 1 && touch.tapCount == 1) {
     first_tap_point = [touch locationInView:self.view];
     has_first_tap_point = YES;
@@ -142,6 +148,11 @@ typedef struct UserInputEvent {
 - (UITouchType)getTouchType
 {
   return touch_type;
+}
+
+- (NSTimeInterval)getTouchTimestamp
+{
+  return touch_timestamp;
 }
 
 - (CGPoint)getScaledFirstTapPoint:(GHOST_WindowIOS *)window
@@ -169,6 +180,83 @@ typedef struct UserInputEvent {
 {
   CGPoint point = [self locationInView:window->getView()];
   return window->scalePointToWindow(point);
+}
+
+@end
+
+/**
+ * Tap, then press again and drag. A press that is held still starts the drag after the minimum
+ * duration, like any long press. One that moves first starts it at once: the base class would
+ * give up instead, and the drag would only move the cursor.
+ */
+@interface GHOSTUITapDragGestureRecognizer : GHOSTUILongPressGestureRecognizer
+{
+  CGPoint press_point;
+  NSTimeInterval press_timestamp;
+  NSTimeInterval touch_timestamp;
+  BOOL second_press;
+}
+/** Where the second press landed. */
+- (CGPoint)getScaledPressPoint:(GHOST_WindowIOS *)window;
+- (NSTimeInterval)getPressTimestamp;
+- (NSTimeInterval)getTouchTimestamp;
+/** True from the second press until the gesture ends or gives up. */
+- (BOOL)ownsTouch;
+@end
+
+@implementation GHOSTUITapDragGestureRecognizer
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+{
+  UITouch *touch = [touches anyObject];
+  second_press = touches.count == 1 && touch.tapCount == 2;
+  press_point = [touch locationInView:self.view];
+  press_timestamp = touch.timestamp;
+  touch_timestamp = touch.timestamp;
+  [super touchesBegan:touches withEvent:event];
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event
+{
+  UITouch *touch = [touches anyObject];
+  touch_timestamp = touch.timestamp;
+  if (second_press && self.state == UIGestureRecognizerStatePossible) {
+    const CGPoint point = [touch locationInView:self.view];
+    if (std::hypot(point.x - press_point.x, point.y - press_point.y) >=
+        GHOST_IOSInputTuning::tap_drag_start_points)
+    {
+      self.state = UIGestureRecognizerStateBegan;
+      return;
+    }
+  }
+  [super touchesMoved:touches withEvent:event];
+}
+
+- (void)reset
+{
+  [super reset];
+  second_press = NO;
+}
+
+- (CGPoint)getScaledPressPoint:(GHOST_WindowIOS *)window
+{
+  return window->scalePointToWindow(press_point);
+}
+
+- (NSTimeInterval)getPressTimestamp
+{
+  return press_timestamp;
+}
+
+- (NSTimeInterval)getTouchTimestamp
+{
+  return touch_timestamp;
+}
+
+- (BOOL)ownsTouch
+{
+  return second_press && self.state != UIGestureRecognizerStateFailed &&
+         self.state != UIGestureRecognizerStateCancelled;
 }
 
 @end
@@ -346,7 +434,7 @@ typedef struct UserInputEvent {
   GHOST_IOSVirtualPointer *virtual_pointer;
 
   GHOSTUITapGestureRecognizer *tap_gesture_recognizer;
-  GHOSTUILongPressGestureRecognizer *double_tap_drag_gesture_recognizer;
+  GHOSTUITapDragGestureRecognizer *double_tap_drag_gesture_recognizer;
   GHOSTUITapGestureRecognizer *triple_tap_gesture_recognizer;
   GHOSTUITapGestureRecognizer *tap2f_gesture_recognizer;
   GHOSTUILongPressGestureRecognizer *two_finger_hold_gesture_recognizer;
@@ -361,6 +449,8 @@ typedef struct UserInputEvent {
   GHOSTUIPinchGestureRecognizer *zoom_gesture_recognizer;
   GHOSTUIHoverGestureRecognizer *hover_gesture_recognizer;
   bool two_finger_hold_active;
+  bool touch_drag_active;
+  GHOST_IOSTouchTap touch_tap;
   UIPencilInteraction *pencil_interaction;
   UIScreenEdgePanGestureRecognizer *edge_swipe_left;
   UIScreenEdgePanGestureRecognizer *edge_swipe_right;
@@ -426,9 +516,14 @@ typedef struct UserInputEvent {
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
        shouldReceiveTouch:(UITouch *)touch;
 - (CGPoint)getVirtualPointerPoint;
+- (void)pointAtTouch:(UIGestureRecognizer *)sender;
 - (void)handleTap:(GHOSTUITapGestureRecognizer *)sender;
 - (void)handleTripleTap:(GHOSTUITapGestureRecognizer *)sender;
-- (void)handleDoubleTapDrag:(GHOSTUILongPressGestureRecognizer *)sender;
+- (void)beginLeftDragFrom:(CGPoint)start
+                       at:(NSTimeInterval)start_time
+                       to:(CGPoint)end
+                       at:(NSTimeInterval)end_time;
+- (void)handleDoubleTapDrag:(GHOSTUITapDragGestureRecognizer *)sender;
 - (void)handleTwoFingerHold:(GHOSTUILongPressGestureRecognizer *)sender;
 - (void)handleTap2F:(GHOSTUITapGestureRecognizer *)sender;
 - (void)handleTap3F:(GHOSTUITapGestureRecognizer *)sender;
@@ -631,6 +726,7 @@ static bool modifierForKey(const GHOST_TKey key, GHOST_TModifierKey &modifier)
   current_pencil_touch = nil;
   tablet_data = GHOST_TABLET_DATA_NONE;
   two_finger_hold_active = false;
+  touch_drag_active = false;
   toolbar_enabled = true;
   toolbar = nil;
   close_window_button = nil;
@@ -719,6 +815,12 @@ static bool modifierForKey(const GHOST_TKey key, GHOST_TModifierKey &modifier)
     virtual_pointer->endRelative();
   }
   two_finger_hold_active = false;
+  if (touch_drag_active && virtual_pointer != nullptr) {
+    virtual_pointer->setSource(GHOST_IOSPointerSource::Finger);
+    virtual_pointer->button(GHOST_kButtonMaskLeft, false);
+    virtual_pointer->endRelative();
+  }
+  touch_drag_active = false;
 
   if (pencil_interaction != nil) {
     [pencil_interaction setDelegate:nil];
@@ -797,9 +899,10 @@ static bool modifierForKey(const GHOST_TKey key, GHOST_TModifierKey &modifier)
 }
 
 /**
- * Child windows keep the close button in the top-right corner. The file browser's top-right holds
- * its filter and settings toggles, so there the close button sits in the bottom-left corner, over
- * the empty end of the scrolling sidebar.
+ * The top-right corner of a child window holds Blender's own controls, such as the Preferences
+ * add-on menu and the file browser's filter toggles. The close button sits in the bottom-left
+ * corner instead, over the empty end of a sidebar. Other windows than the file browser can have a
+ * header at the bottom, so there it sits just above that.
  */
 - (void)placeCloseWindowButtonInFileBrowser:(BOOL)file_browser
 {
@@ -811,20 +914,12 @@ static bool modifierForKey(const GHOST_TKey key, GHOST_TModifierKey &modifier)
     [close_window_corner_constraints release];
   }
   UILayoutGuide *safe_area = close_window_button.superview.safeAreaLayoutGuide;
-  NSArray<NSLayoutConstraint *> *constraints =
-      file_browser ?
-          @[
-            [close_window_button.bottomAnchor constraintEqualToAnchor:safe_area.bottomAnchor
-                                                             constant:-8.0f],
-            [close_window_button.leadingAnchor constraintEqualToAnchor:safe_area.leadingAnchor
-                                                              constant:8.0f],
-          ] :
-          @[
-            [close_window_button.topAnchor constraintEqualToAnchor:safe_area.topAnchor
-                                                          constant:8.0f],
-            [close_window_button.trailingAnchor constraintEqualToAnchor:safe_area.trailingAnchor
-                                                               constant:-8.0f],
-          ];
+  NSArray<NSLayoutConstraint *> *constraints = @[
+    [close_window_button.bottomAnchor constraintEqualToAnchor:safe_area.bottomAnchor
+                                                     constant:file_browser ? -8.0f : -48.0f],
+    [close_window_button.leadingAnchor constraintEqualToAnchor:safe_area.leadingAnchor
+                                                      constant:8.0f],
+  ];
   close_window_corner_constraints = [constraints retain];
   [NSLayoutConstraint activateConstraints:close_window_corner_constraints];
 }
@@ -849,7 +944,9 @@ static bool modifierForKey(const GHOST_TKey key, GHOST_TModifierKey &modifier)
   if (window == nullptr || modifier_belt != nil) {
     return;
   }
-  modifier_belt = GHOST_IOSModifierBelt_create(window->getView(), self);
+  /* Child windows have their own native buttons in the bottom-left corner. */
+  modifier_belt = GHOST_IOSModifierBelt_create(
+      window->getView(), self, window->isMainWindow() ? GHOST_IOS_BELT_BOTTOM_INSET : 112.0f);
 }
 
 - (void)registerFileDrop
@@ -936,6 +1033,13 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
   [self generateKeyEvent:key == GHOST_IOSBeltKey::Return ? GHOST_kKeyEnter : GHOST_kKeyEsc
                     down:down
                     utf8:nullptr];
+}
+
+- (void)modifierBeltSetTouchMode:(BOOL)enabled
+{
+  if (virtual_pointer != nullptr) {
+    virtual_pointer->setTouchMode(enabled);
+  }
 }
 
 - (void)modifierBeltDidHide
@@ -1040,6 +1144,19 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
 - (void)generateHardwareKeyEvents:(NSSet<UIPress *> *)presses
                               type:(GHOST_TEventType)event_type
 {
+  GHOSTUIWindow *target = self;
+  if (window == nullptr) {
+    /* A key that closes its window is still held then, and UIKit reports the release here. Hand it
+     * to the window in use, so held modifiers are released too. */
+    GHOST_SystemIOS *ghost_system = static_cast<GHOST_SystemIOS *>(GHOST_ISystem::getSystem());
+    GHOST_IWindow *active = ghost_system != nullptr ?
+                                ghost_system->getWindowManager()->getActiveWindow() :
+                                nullptr;
+    if (active == nullptr || event_type != GHOST_kEventKeyUp) {
+      return;
+    }
+    target = (GHOSTUIWindow *)static_cast<GHOST_WindowIOS *>(active)->rootWindow;
+  }
   for (UIPress *press in presses) {
     UIKey *ui_key = press.key;
     if (ui_key == nil) {
@@ -1056,7 +1173,7 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
       NSData *encoded = [ui_key.characters dataUsingEncoding:NSUTF8StringEncoding];
       memcpy(utf8, encoded.bytes, std::min<NSUInteger>(encoded.length, sizeof(utf8) - 1));
     }
-    [self generateKeyEvent:key down:is_down utf8:utf8];
+    [target generateKeyEvent:key down:is_down utf8:utf8];
   }
 }
 
@@ -1131,7 +1248,7 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
   [window->getView() addGestureRecognizer:tap_gesture_recognizer];
 
   /* One tap followed by a held second touch explicitly owns a left-button drag. */
-  double_tap_drag_gesture_recognizer = [[GHOSTUILongPressGestureRecognizer alloc]
+  double_tap_drag_gesture_recognizer = [[GHOSTUITapDragGestureRecognizer alloc]
       initWithTarget:self
               action:@selector(handleDoubleTapDrag:)];
   double_tap_drag_gesture_recognizer.delegate = self;
@@ -1392,7 +1509,14 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
        shouldReceiveTouch:(UITouch *)touch
 {
-  (void)gestureRecognizer;
+  /* In touch mode one finger drags on its own, and two quick taps are a double-click. */
+  if (virtual_pointer != nullptr && virtual_pointer->touchMode() &&
+      touch.type == UITouchTypeDirect &&
+      (gestureRecognizer == double_tap_drag_gesture_recognizer ||
+       gestureRecognizer == triple_tap_gesture_recognizer))
+  {
+    return NO;
+  }
   if (close_window_button != nil &&
       (touch.view == close_window_button ||
        [touch.view isDescendantOfView:close_window_button]))
@@ -1406,6 +1530,13 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
     return NO;
   }
   return YES;
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer
+{
+  /* A quick tap-then-drag must not turn into cursor movement. */
+  return gestureRecognizer != pan_gesture_recognizer ||
+         ![double_tap_drag_gesture_recognizer ownsTouch];
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
@@ -1578,6 +1709,17 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
   return CGPointMake(pointer_x, pointer_y);
 }
 
+/** In touch mode the pointer goes to the fingers, so gestures act on what is under them. */
+- (void)pointAtTouch:(UIGestureRecognizer *)sender
+{
+  if (!virtual_pointer->touchMode()) {
+    return;
+  }
+  CGPoint point = [sender locationInView:window->getView()];
+  point = window->scalePointToWindow(point);
+  virtual_pointer->moveAbsolute(point.x, point.y, GHOST_IOSPointerSource::Finger);
+}
+
 - (void)handleTap:(GHOSTUITapGestureRecognizer *)sender
 {
   if (sender.state != UIGestureRecognizerStateEnded) {
@@ -1596,10 +1738,18 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
     }
     virtual_pointer->moveAbsolute(point.x, point.y, source, click_tablet);
   }
+  else if (virtual_pointer->touchMode()) {
+    const CGPoint point = [sender getScaledTouchPoint:window];
+    double x = point.x;
+    double y = point.y;
+    touch_tap.snap(x, y, [sender getTouchTimestamp], window->getWindowScaleFactor());
+    virtual_pointer->moveAbsolute(x, y, GHOST_IOSPointerSource::Finger);
+  }
   else {
     virtual_pointer->setSource(GHOST_IOSPointerSource::Finger);
   }
-  virtual_pointer->click(GHOST_kButtonMaskLeft, click_tablet);
+  virtual_pointer->click(
+      GHOST_kButtonMaskLeft, click_tablet, uint64_t([sender getTouchTimestamp] * 1000.0));
 }
 
 - (void)handleTripleTap:(GHOSTUITapGestureRecognizer *)sender
@@ -1614,17 +1764,44 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
   [sender resetFirstTapPoint];
 }
 
-- (void)handleDoubleTapDrag:(GHOSTUILongPressGestureRecognizer *)sender
+/**
+ * Press where the finger landed, then follow it. Blender measures a drag from the first motion
+ * after the press. UIKit can deliver a quick drag as one jump, so split off a short first step
+ * that starts the tool and leave the rest for it to act on.
+ */
+- (void)beginLeftDragFrom:(CGPoint)start
+                       at:(NSTimeInterval)start_time
+                       to:(CGPoint)end
+                       at:(NSTimeInterval)end_time
+{
+  virtual_pointer->beginRelativeAtTime(start.x, start.y, start_time);
+  virtual_pointer->button(GHOST_kButtonMaskLeft, true);
+  const double distance = std::hypot(end.x - start.x, end.y - start.y);
+  const double first_step = GHOST_IOSInputTuning::drag_first_step_points *
+                            window->getWindowScaleFactor();
+  if (distance > first_step) {
+    const double factor = first_step / distance;
+    virtual_pointer->moveRelativeToAtTime(start.x + (end.x - start.x) * factor,
+                                          start.y + (end.y - start.y) * factor,
+                                          start_time + (end_time - start_time) * factor);
+  }
+  virtual_pointer->moveRelativeToAtTime(end.x, end.y, end_time);
+}
+
+- (void)handleDoubleTapDrag:(GHOSTUITapDragGestureRecognizer *)sender
 {
   const CGPoint point = [sender getScaledTouchPoint:window];
   if (sender.state == UIGestureRecognizerStateBegan) {
-    virtual_pointer->beginRelative(point.x, point.y);
-    virtual_pointer->button(GHOST_kButtonMaskLeft, true);
+    const CGPoint press_point = [sender getScaledPressPoint:window];
+    [self beginLeftDragFrom:press_point
+                         at:[sender getPressTimestamp]
+                         to:point
+                         at:[sender getTouchTimestamp]];
     return;
   }
 
   if (sender.state == UIGestureRecognizerStateChanged) {
-    virtual_pointer->moveRelativeTo(point.x, point.y);
+    virtual_pointer->moveRelativeToAtTime(point.x, point.y, [sender getTouchTimestamp]);
     return;
   }
 
@@ -1644,6 +1821,7 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
   const CGPoint point = [sender getScaledTouchPoint:window];
   if (sender.state == UIGestureRecognizerStateBegan) {
     two_finger_hold_active = true;
+    [self pointAtTouch:sender];
     virtual_pointer->beginRelative(point.x, point.y);
     virtual_pointer->button(GHOST_kButtonMaskRight, true);
     return;
@@ -1699,6 +1877,16 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
   if (sender.state == UIGestureRecognizerStateBegan) {
     const CGPoint initial_touch_point = [sender getScaledInitialTouchPoint:window];
     const CGPoint touch_point = [sender getScaledTouchPoint:window];
+    if (virtual_pointer->touchMode()) {
+      virtual_pointer->moveAbsolute(
+          initial_touch_point.x, initial_touch_point.y, GHOST_IOSPointerSource::Finger);
+      touch_drag_active = true;
+      [self beginLeftDragFrom:initial_touch_point
+                           at:[sender getInitialTouchTimestamp]
+                           to:touch_point
+                           at:[sender getTouchTimestamp]];
+      return;
+    }
     virtual_pointer->beginRelativeAtTime(initial_touch_point.x,
                                          initial_touch_point.y,
                                          [sender getInitialTouchTimestamp]);
@@ -1716,6 +1904,11 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
       sender.state == UIGestureRecognizerStateCancelled ||
       sender.state == UIGestureRecognizerStateFailed)
   {
+    if (touch_drag_active) {
+      touch_drag_active = false;
+      virtual_pointer->setSource(GHOST_IOSPointerSource::Finger);
+      virtual_pointer->button(GHOST_kButtonMaskLeft, false);
+    }
     virtual_pointer->endRelative();
   }
 }
@@ -1759,6 +1952,9 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
 
 - (void)handlePan2f:(GHOSTUIPanGestureRecognizer *)sender
 {
+  if (sender.state == UIGestureRecognizerStateBegan) {
+    [self pointAtTouch:sender];
+  }
   /* Translation can be non-zero on begin event */
   if (sender.state == UIGestureRecognizerStateBegan ||
       sender.state == UIGestureRecognizerStateChanged)
@@ -1790,6 +1986,9 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
 
 - (void)handlePan3f:(GHOSTUIPanGestureRecognizer *)sender
 {
+  if (sender.state == UIGestureRecognizerStateBegan) {
+    [self pointAtTouch:sender];
+  }
   if (sender.state == UIGestureRecognizerStateBegan ||
       sender.state == UIGestureRecognizerStateChanged)
   {
@@ -1949,6 +2148,7 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
 
   /* Pinch/Zoom gestures */
   if (sender.state == UIGestureRecognizerStateBegan) {
+    [self pointAtTouch:sender];
     /* Set an initial distance value. */
     CGFloat point_distance = [sender getScaledDistance:window];
     [sender setCachedDistance:point_distance];

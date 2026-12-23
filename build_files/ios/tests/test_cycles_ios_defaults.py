@@ -54,6 +54,19 @@ class CyclesIOSDefaultsTests(unittest.TestCase):
         self.assertIn("default='GPU' if IOS_USE_METAL_BY_DEFAULT else 'CPU'", source)
         self.assertIn("if IOS_USE_METAL_BY_DEFAULT:", source)
 
+    def test_denoising_never_asks_for_the_cpu_device_ios_builds_leave_out(self) -> None:
+        # simulator_feedback_files.py renders with default denoising for real.
+        cycles = REPOSITORY / "intern" / "cycles"
+        recipe = REPOSITORY / "build_files/ios/build_environment/cmake/openimagedenoise.cmake"
+        self.assertIn("-DOIDN_DEVICE_CPU=OFF", recipe.read_text())
+        header = (cycles / "util" / "openimagedenoise.h").read_text()
+        self.assertRegex(header, r"openimagedenoise_cpu_supported\(\)\n\{\n"
+                                 r"#if defined\(__APPLE__\) && TARGET_OS_IPHONE\n  return false;")
+        source = (cycles / "integrator" / "denoiser.cpp").read_text()
+        self.assertIn("use_gpu |= !openimagedenoise_cpu_supported();", source)
+        create = source[source.index("Denoiser::create(") : source.index("make_unique<OIDNDenoiser>")]
+        self.assertIn("if (!openimagedenoise_cpu_supported()) {\n    return nullptr;", create)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -62,7 +62,7 @@ class GhostFileAccessTests(unittest.TestCase):
         # Beside a top-right close button it covered the browser's filter and settings toggles.
         self.assertNotIn("constraintEqualToAnchor:close_button.leadingAnchor", access_source)
 
-    def test_file_browser_close_button_moves_to_the_bottom_left(self) -> None:
+    def test_close_button_stays_in_the_bottom_left(self) -> None:
         window_source = WINDOW_SOURCE.read_text()
         update = window_source[
             window_source.index("- (void)updateFileAccessControls\n{") : window_source.index(
@@ -75,9 +75,9 @@ class GhostFileAccessTests(unittest.TestCase):
                       window_source)
         self.assertIn("close_window_button.leadingAnchor constraintEqualToAnchor:safe_area.leadingAnchor",
                       window_source)
-        # Other child windows keep the top-right close button.
-        self.assertIn("close_window_button.topAnchor constraintEqualToAnchor:safe_area.topAnchor",
-                      window_source)
+        # At the top right it covered the Preferences add-on menu.
+        self.assertNotIn("close_window_button.topAnchor", window_source)
+        self.assertNotIn("close_window_button.trailingAnchor", window_source)
 
     def test_control_uses_an_explicit_single_directory_access_picker(self) -> None:
         access_source = ACCESS_SOURCE.read_text()

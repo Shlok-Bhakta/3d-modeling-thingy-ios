@@ -12,8 +12,14 @@ Dragging a finger moves the cursor like a trackpad. A tap clicks wherever that
 cursor is. The cursor wraps around the screen edges so you can keep moving
 during a long drag.
 
+If you'd rather tap things directly, switch to
+[touch mode](/3d-modeling-thingy-ios/controls/touch/#touch-mode).
+
 Gestures give you orbit, pan, zoom, right click, Undo, Redo, and Search.
 The [touch guide](/3d-modeling-thingy-ios/controls/touch/) lists them all.
+
+The wrench button in a corner of the screen holds Shift, Ctrl, Alt, Cmd, Esc, and
+Return, plus the touch mode switch and a link back to this guide.
 
 ## You can use the iOS keyboard or your own
 
@@ -30,8 +36,8 @@ Open projects through Files or the app's file browser. To use a folder outside
 the app's storage, select the folder-plus button and grant access. The app
 remembers the folder for next time.
 
-Separate windows, such as Preferences, have a close button at the top right.
-In the file browser it's at the bottom left. `Command-W` works too.
+Separate windows, such as Preferences, have a close button at the bottom left.
+`Command-W` works too.
 See [files and windows](/3d-modeling-thingy-ios/workflow/files-and-windows/).
 
 ## Some desktop workflows won't carry over

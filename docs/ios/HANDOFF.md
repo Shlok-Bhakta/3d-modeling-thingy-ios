@@ -111,9 +111,22 @@ workflow on a local Mac, for the simulator or the device:
 ```sh
 build_files/ios/local_build.sh doctor fetch            # tools, LFS assets, lib/macos_arm64
 build_files/ios/local_build.sh --target simulator deps host-tools app smoke ui
-build_files/ios/local_build.sh --target device deps app ipa
+build_files/ios/local_build.sh --target device deps
+build_files/ios/local_build.sh dev                     # DevBlender IPA
+build_files/ios/local_build.sh release                 # 3D Modeling Thingy IPA
 build_files/ios/local_build.sh test                    # every test in build_files/ios/tests
 ```
+
+`dev` and `release` package the same incremental device build, so running both
+compiles once. The IPAs land in `$BLENDER_IOS_ROOT/device/release/`, unsigned:
+
+| Command | App | Bundle ID | Icon |
+| --- | --- | --- | --- |
+| `dev` | DevBlender | `test.blenderfoundation.blender.ios.dev` | orange cube |
+| `release` | 3D Modeling Thingy | `test.blenderfoundation.blender.ios` | blue cube |
+
+The bundle IDs differ, so both apps can be installed at once, each with its own
+files and preferences.
 
 Each target keeps its own dependency prefix and app build under
 `$BLENDER_IOS_ROOT/<target>/`. Downloads, host tools, and ccache are shared. A

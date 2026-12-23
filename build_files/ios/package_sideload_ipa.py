@@ -3,7 +3,10 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Create the audited DevBlender sideload IPA used by PR previews."""
+"""Create an audited sideload IPA: DevBlender, or the public app with --release.
+
+The two have their own bundle IDs, names and icons, so both can be installed side by side.
+"""
 
 from __future__ import annotations
 
@@ -20,6 +23,7 @@ from typing import Sequence
 import zipfile
 
 from audit import audit_bundle
+from compile_asset_catalog import compile_catalog
 from package_unsigned_ipa import (
     archive_bundle,
     embedded_binary_findings,
@@ -27,10 +31,21 @@ from package_unsigned_ipa import (
 )
 
 
-SIDELOAD_BUNDLE_ID = "test.blenderfoundation.blender.ios"
-SIDELOAD_APP_NAME = "DevBlender"
-# Public releases keep the sideload bundle ID, so installed copies update in place.
-RELEASE_APP_NAME = "3D Modeling Thingy"
+@dataclass(frozen=True)
+class Identity:
+    bundle_id: str
+    app_name: str
+    # Icon to compile over the one in the source bundle.
+    icon_package: Path | None = None
+
+
+DEV = Identity(
+    "test.blenderfoundation.blender.ios.dev",
+    "DevBlender",
+    Path(__file__).resolve().parents[2] / "release" / "ios" / "devblender.icon",
+)
+# Public releases keep this bundle ID, so installed copies update in place.
+RELEASE = Identity("test.blenderfoundation.blender.ios", "3D Modeling Thingy")
 EXPECTED_FRAMEWORK_COUNT = 74
 
 
@@ -94,17 +109,27 @@ def validate_source_bundle(bundle: Path, expected_framework_count: int) -> None:
         )
 
 
-def patch_sideload_identity(bundle: Path, app_name: str) -> None:
+def patch_sideload_identity(bundle: Path, identity: Identity) -> None:
     plist_path = bundle / "Info.plist"
     with plist_path.open("rb") as handle:
         plist = plistlib.load(handle)
-    plist["CFBundleIdentifier"] = SIDELOAD_BUNDLE_ID
-    plist["CFBundleName"] = app_name
-    plist["CFBundleDisplayName"] = app_name
+    plist["CFBundleIdentifier"] = identity.bundle_id
+    plist["CFBundleName"] = identity.app_name
+    plist["CFBundleDisplayName"] = identity.app_name
     if plist.get("CFBundleExecutable") != "Blender":
         raise PackagingError("CFBundleExecutable must remain Blender")
     with plist_path.open("wb") as handle:
         plistlib.dump(plist, handle, sort_keys=True)
+    if identity.icon_package is not None:
+        # actool writes a new Assets.car and names the loose PNGs after the icon package.
+        for old_icon in bundle.glob("modeling3d*.png"):
+            old_icon.unlink()
+        compile_catalog(
+            app_bundle=bundle,
+            icon_package=identity.icon_package,
+            platform="iphoneos",
+            minimum_os="18.0",
+        )
 
 
 def package_sideload_ipa(
@@ -112,7 +137,7 @@ def package_sideload_ipa(
     output: Path,
     staging_root: Path,
     expected_framework_count: int = EXPECTED_FRAMEWORK_COUNT,
-    app_name: str = SIDELOAD_APP_NAME,
+    identity: Identity = DEV,
 ) -> PackageResult:
     source_bundle = source_bundle.resolve()
     output = output.resolve()
@@ -124,7 +149,7 @@ def package_sideload_ipa(
         shutil.rmtree(staging_root)
     staging_root.mkdir(parents=True)
     shutil.copytree(source_bundle, staged_bundle, symlinks=True)
-    patch_sideload_identity(staged_bundle, app_name)
+    patch_sideload_identity(staged_bundle, identity)
     archive_bundle(staged_bundle, output)
 
     with zipfile.ZipFile(output) as archive:
@@ -155,7 +180,7 @@ def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("output", type=Path)
     parser.add_argument("--staging-root", required=True, type=Path)
     parser.add_argument("--release", action="store_true",
-                        help=f"name the app {RELEASE_APP_NAME!r} instead of {SIDELOAD_APP_NAME!r}")
+                        help=f"package {RELEASE.app_name!r} instead of {DEV.app_name!r}")
     return parser.parse_args(argv)
 
 
@@ -166,7 +191,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             arguments.bundle,
             arguments.output,
             arguments.staging_root,
-            app_name=RELEASE_APP_NAME if arguments.release else SIDELOAD_APP_NAME,
+            identity=RELEASE if arguments.release else DEV,
         )
     except PackagingError as ex:
         print(json.dumps({"ok": False, "error": str(ex)}, indent=2))

@@ -219,12 +219,12 @@ class ButtonPlacementTests(unittest.TestCase):
         self.assertIn(f"{MODULE.ADD_LOCATION_BUTTON_ID} is not on screen in the file browser", problems)
         self.assertIn(f"{MODULE.CLOSE_BUTTON_ID} covers the file browser's EXECUTE region", problems)
 
-    def test_preferences_close_must_stay_top_right(self):
+    def test_preferences_close_must_be_bottom_left(self):
         self.assertEqual(MODULE.evaluate_close_corner(
-            {MODULE.CLOSE_BUTTON_ID: (948, 8, 992, 52)}, self.SCREEN), [])
+            {MODULE.CLOSE_BUTTON_ID: (8, 658, 52, 702)}, self.SCREEN), [])
         self.assertEqual(MODULE.evaluate_close_corner(
-            {MODULE.CLOSE_BUTTON_ID: (8, 698, 52, 742)}, self.SCREEN),
-            ["the Preferences close button left the top-right corner"])
+            {MODULE.CLOSE_BUTTON_ID: (948, 8, 992, 52)}, self.SCREEN),
+            ["the Preferences close button is not in the bottom-left corner"])
         self.assertEqual(MODULE.evaluate_close_corner({}, self.SCREEN),
                          ["the Preferences window has no close button"])
 

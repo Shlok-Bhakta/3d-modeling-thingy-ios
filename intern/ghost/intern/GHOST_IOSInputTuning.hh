@@ -13,6 +13,10 @@ inline constexpr double pointer_min_multiplier = 1.0;
 inline constexpr double pointer_max_multiplier = 4.0;
 inline constexpr bool pointer_always_wrap = true;
 
+inline constexpr double tap_drag_start_points = 4.0;
+/** Must stay above Blender's own drag threshold, 3 points at the default interface scale. */
+inline constexpr double drag_first_step_points = 6.0;
+
 inline constexpr double two_finger_right_click_hold_seconds = 0.30;
 inline constexpr double two_finger_right_click_slop_points = 14.0;
 

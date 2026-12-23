@@ -19,7 +19,7 @@ export default defineConfig({
 				},
 			],
 			sidebar: [
-				{ label: 'Start here', items: [{ label: 'Overview', slug: 'index' }, { label: 'Install', slug: 'install' }] },
+				{ label: 'Start here', items: [{ label: 'Overview', slug: 'index' }, { label: 'Install', slug: 'install' }, { label: 'Common questions', slug: 'faq' }] },
 				{
 					label: 'Controls',
 					items: [

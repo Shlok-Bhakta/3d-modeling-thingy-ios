@@ -58,9 +58,16 @@ class LocalBuildTests(unittest.TestCase):
     def test_help_lists_every_step(self) -> None:
         result = run("--help")
         self.assertEqual(result.returncode, 0, result.stderr)
-        for step in ("doctor", "fetch", "deps", "host-tools", "app", "ipa", "test", "smoke", "ui",
+        for step in ("doctor", "fetch", "deps", "host-tools", "app", "dev", "release", "ipa", "test", "smoke", "ui",
                      "all"):
             self.assertRegex(result.stdout, rf"\n  {re.escape(step)}\s")
+
+    def test_dev_and_release_share_one_device_app(self) -> None:
+        script = SCRIPT.read_text()
+        self.assertIn("dev|release) target=device ;;", script)
+        self.assertIn("dev) step_app; package_dev ;;", script)
+        self.assertIn("release) step_app; package_release ;;", script)
+        self.assertEqual(script.count('"$app_build/bin/Blender.app" "$ipa"'), 1)
 
     def test_rejects_unknown_target_and_missing_step(self) -> None:
         self.assertEqual(run("--target", "watch", "doctor").returncode, 2)

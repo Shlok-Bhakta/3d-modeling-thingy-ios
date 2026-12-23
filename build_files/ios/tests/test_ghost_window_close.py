@@ -29,7 +29,7 @@ class GhostWindowCloseTests(unittest.TestCase):
         source = WINDOW_SOURCE.read_text()
         registration = source[
             source.rindex("- (void)registerWindowControls") : source.rindex(
-                "- (void)handleCloseWindow"
+                "/**", 0, source.rindex("- (void)placeCloseWindowButtonInFileBrowser:")
             )
         ]
 
@@ -88,6 +88,20 @@ class GhostWindowCloseTests(unittest.TestCase):
         self.assertIn("window->isMainWindow()", handler)
         self.assertNotIn("window->hasParentWindow()", handler)
         self.assertIn("handleWindowEvent(GHOST_kEventWindowClose, window)", handler)
+
+    def test_keys_released_after_their_window_closed_go_to_the_active_window(self) -> None:
+        # simulator_hardware_input.py --case child-escape runs this for real.
+        source = WINDOW_SOURCE.read_text()
+        handler = source[
+            source.rindex("- (void)generateHardwareKeyEvents:") : source.rindex(
+                "- (void)synchronizePointerModifiers:"
+            )
+        ]
+
+        self.assertIn("if (window == nullptr) {", handler)
+        self.assertIn("getWindowManager()->getActiveWindow()", handler)
+        self.assertIn("[target generateKeyEvent:key", handler)
+        self.assertNotIn("[self generateKeyEvent:", handler)
 
     def test_close_control_is_detached_before_window_teardown(self) -> None:
         source = WINDOW_SOURCE.read_text()
