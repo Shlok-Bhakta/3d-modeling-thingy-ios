@@ -32,7 +32,7 @@ a project over.
 1. [Install the app](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/install/). You need iOS or
    iPadOS 18 or newer.
 2. [Learn the touch controls](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/controls/touch/), or
-   [watch 17 short clips](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/controls/video-guide/).
+   [watch the short videos](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/controls/video-guide/).
 3. Stuck? Tap the wrench button in the app, then **Help**, or read the
    [common questions](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/faq/).
 

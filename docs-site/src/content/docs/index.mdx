@@ -1,0 +1,90 @@
+---
+title: 3D Modeling Thingy
+description: An independent Blender-based app for iPhone and iPad. See how the controls work, install it, and find what's different from desktop Blender.
+template: splash
+hero:
+  tagline: Desktop Blender's tools and interface on iPhone and iPad, with touch and Apple Pencil controls.
+  actions:
+    - text: Install the app
+      link: /3d-modeling-thingy-ios/install/
+      icon: right-arrow
+      variant: primary
+    - text: See how touch works
+      link: /3d-modeling-thingy-ios/controls/touch/
+      icon: open-book
+    - text: Watch all the videos
+      link: /3d-modeling-thingy-ios/controls/video-guide/
+      icon: right-arrow
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Clip from '../../components/Clip.astro';
+
+:::note[This guide assumes you know desktop Blender]
+The goal of the app is parity: the same tools, menus, and `.blend` files you use on
+a computer. So these pages only cover what's different on iPhone and iPad. To learn
+modeling, materials, or animation, use the
+[Blender Manual](https://docs.blender.org/manual/en/5.3/).
+:::
+
+<Clip name="hero" />
+
+## Three things to know first
+
+<div class="clips">
+<div>
+
+**1. Your finger moves a cursor.** Drag to aim it, then tap anywhere to click. It
+works like a trackpad.
+
+<Clip name="cursor-aim-tap" />
+
+</div>
+<div>
+
+**2. Or tap things directly.** Tap the wrench in the corner, then **Cursor**, to
+switch to touch mode.
+
+<Clip name="touch-mode-switch" />
+
+</div>
+<div>
+
+**3. Two fingers orbit, three pan, and a pinch zooms.** This is the same either way.
+
+<Clip name="orbit" />
+
+</div>
+</div>
+
+## Where do you want to go?
+
+<CardGrid>
+	<LinkCard title="I know Blender's shortcuts" href="/3d-modeling-thingy-ios/what-is-different/" description="What to tap instead of Tab, G, Shift A, N, and the numpad." />
+	<LinkCard title="Touch and gestures" href="/3d-modeling-thingy-ios/controls/touch/" description="Every gesture, with a video for each." />
+	<LinkCard title="Everyday tasks" href="/3d-modeling-thingy-ios/workflow/everyday-tasks/" description="Add, select, extrude, sculpt, rename, and type numbers." />
+	<LinkCard title="Keyboard, mouse, and Pencil" href="/3d-modeling-thingy-ios/controls/keyboard-mouse-pencil/" description="Your usual shortcuts work. Pencil has pressure, tilt, and hover." />
+	<LinkCard title="Open and save files" href="/3d-modeling-thingy-ios/workflow/files-and-windows/" description="Give the app a folder, import models, and move your settings over." />
+	<LinkCard title="Settings worth changing" href="/3d-modeling-thingy-ios/workflow/settings/" description="Interface size, scrolling, add-ons, and how to keep your changes." />
+	<LinkCard title="What doesn't work" href="/3d-modeling-thingy-ios/limitations/" description="Check this before you bring over a project or rely on an add-on." />
+	<LinkCard title="Common questions" href="/3d-modeling-thingy-ios/faq/" description="Quick answers when something doesn't do what you expect." />
+</CardGrid>
+
+## iPad or iPhone?
+
+Both get the full interface, on iOS or iPadOS 18 or newer. An iPad has much more
+room. The iPhone app runs in landscape and is a tight fit, so a keyboard and mouse help.
+
+<Clip name="iphone" />
+
+## Like it? Leave a star
+
+The app is free and open source. If it's useful to you, pretty please
+[star it on GitHub](https://github.com/Shlok-Bhakta/3d-modeling-thingy-ios). It's the
+easiest way to help, and it helps other people find the app.
+
+Found a bug? [Open an issue](https://github.com/Shlok-Bhakta/3d-modeling-thingy-ios/issues)
+with your device, iOS version, and the steps that caused it.
+
+3D Modeling Thingy is an independent app based on Blender 5.3.1. It is not affiliated
+with or endorsed by the Blender Foundation.

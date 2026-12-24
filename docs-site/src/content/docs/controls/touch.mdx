@@ -1,0 +1,119 @@
+---
+title: Touch and gestures
+description: Every finger gesture on iPhone and iPad, with a short video of each.
+---
+
+import Clip from '../../../components/Clip.astro';
+
+There are two ways to use one finger. You start with a **cursor**, and you can switch to
+**touch mode** whenever you like. Gestures with two or more fingers are the same in both.
+
+| | Cursor | Touch mode |
+| --- | --- | --- |
+| Feels like | A trackpad | A mouse under your finger |
+| Good for | Small targets, single vertices | Buttons, gizmos, sculpting |
+| To click | Aim, then tap anywhere | Tap the thing |
+
+In the videos, the teal dots are fingers.
+
+## Cursor
+
+**To click**, drag one finger to move the cursor, then tap anywhere.
+
+<Clip name="cursor-aim-tap" />
+
+**To drag**, tap, press again right away, and move. Use this for sliders, nodes,
+gizmos, and box selection.
+
+<div class="clips">
+<Clip name="cursor-tap-drag" caption="Box select." />
+<Clip name="cursor-gizmo" caption="Drag a gizmo." />
+</div>
+
+The cursor moves farther when you swipe quickly, so slow down for small targets. It also
+wraps around the screen: push it past one edge and it comes back on the other side.
+
+<Clip name="cursor-wrap" />
+
+**Two-finger gestures go to the editor under the cursor**, not the one under your
+fingers. Move the cursor there first.
+
+<Clip name="cursor-editors" />
+
+Some tools hide the cursor while you use them. It comes back when you finish.
+
+## Touch mode
+
+Tap the wrench in a corner of the screen, then tap **Cursor**. The key changes to
+**Touch** and the cursor goes away. Tap it again to get the cursor back. The app remembers
+your choice.
+
+<Clip name="touch-mode-switch" />
+
+Now your finger works like a mouse with its button held down. Tap to click, and drag to
+drag.
+
+<div class="clips">
+<Clip name="touch-gizmo" caption="Drag a gizmo." />
+<Clip name="touch-box-select" caption="Drag on empty space to box select." />
+<Clip name="touch-field" caption="Drag across a number to change it." />
+<Clip name="touch-sculpt" caption="Sculpt with one finger, orbit with two." />
+</div>
+
+Two-finger gestures go to the editor under your fingers.
+
+Switch back to the cursor for targets your finger would cover, and for tools that follow
+the pointer before you click, such as **Object > Transform > Move**. In touch mode, the
+first touch confirms them.
+
+Pencil, mouse, and trackpad work the same in both modes.
+
+## Move around
+
+| Gesture | 3D Viewport | Node editors, timeline, and other 2D editors |
+| --- | --- | --- |
+| Two-finger drag | Orbit | Pan or scroll |
+| Pinch | Zoom | Zoom |
+| Three-finger drag | Pan | Use two fingers instead |
+
+<div class="clips">
+<Clip name="orbit" />
+<Clip name="pan" />
+<Clip name="zoom" />
+<Clip name="nodes" />
+</div>
+
+You can drag and pinch with the same two fingers to orbit and zoom together. Pinching over
+Properties makes that panel's controls bigger or smaller.
+
+## Undo, redo, right click, and search
+
+| Gesture | What it does |
+| --- | --- |
+| Two-finger tap | Undo |
+| Three-finger tap | Redo |
+| Two-finger hold | Right click. Hold for about 0.3 seconds, then lift. Keep holding and move for a right-button drag. |
+| Four-finger tap | Search, the same as `F3` |
+
+<div class="clips">
+<Clip name="undo-redo" />
+<Clip name="right-click" />
+<Clip name="search" />
+</div>
+
+Keep the taps quick and still. Holding two fingers starts a right click, and moving them
+starts to orbit.
+
+## All the gestures
+
+| Gesture | Cursor | Touch mode |
+| --- | --- | --- |
+| One-finger tap | Left click at the cursor | Left click where you tap |
+| One-finger drag | Moves the cursor | Left-button drag |
+| Tap, then drag | Left-button drag | Left-button drag |
+| Double tap | Two clicks | Double-click |
+| One-finger triple tap | Double-click | |
+| Two-finger hold | Right click at the cursor | Right click between your fingers |
+| Two-finger drag, pinch, three-finger drag | Navigate the editor under the cursor | Navigate the editor under your fingers |
+
+For Shift, Ctrl, Esc, and Return, see [on-screen keys](/3d-modeling-thingy-ios/controls/on-screen-keys/).

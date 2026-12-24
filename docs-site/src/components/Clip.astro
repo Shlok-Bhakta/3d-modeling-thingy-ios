@@ -1,0 +1,86 @@
+---
+// A short silent demo clip from docs-media/clips. It loops while it is on screen, and stays still
+// for people who ask their device for less motion.
+import clips from '../../../docs-media/clips/clips.json';
+
+interface Props {
+	name: keyof typeof clips;
+	/** Shown under the clip. */
+	caption?: string;
+}
+
+const { name, caption } = Astro.props;
+const label = clips[name];
+if (!label) {
+	throw new Error(`Unknown clip "${name}". Add it to docs-media/clips/clips.json.`);
+}
+const base = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/clips/${name}`;
+const height = name === 'iphone' ? 590 : 916;
+---
+
+<figure class="clip not-content">
+	<video
+		muted
+		loop
+		playsinline
+		preload="none"
+		width="1120"
+		height={height}
+		poster={`${base}.webp`}
+		aria-label={label}
+		data-clip
+	>
+		<source src={`${base}.mp4`} type="video/mp4" />
+		<a href={`${base}.mp4`}>{label}</a>
+	</video>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<script>
+	const videos = document.querySelectorAll<HTMLVideoElement>('video[data-clip]');
+	const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	if (!reduceMotion && 'IntersectionObserver' in window) {
+		// Pausing a clip by hand keeps it paused, even after scrolling away and back.
+		const stopped = new WeakSet<HTMLVideoElement>();
+		const visible = new WeakSet<HTMLVideoElement>();
+		const observer = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries) {
+					const video = entry.target as HTMLVideoElement;
+					if (entry.isIntersecting) {
+						visible.add(video);
+						if (!stopped.has(video)) {
+							video.play().catch((error) => {
+								// Autoplay is off, for example in Low Power Mode. Offer the play button.
+								if (error.name === 'NotAllowedError') video.controls = true;
+							});
+						}
+					} else {
+						visible.delete(video);
+						video.pause();
+					}
+				}
+			},
+			{ threshold: 0.6 }
+		);
+		videos.forEach((video) => {
+			// Safari dims the whole clip while its controls are up, so show them only when wanted.
+			video.tabIndex = 0;
+			for (const event of ['pointerenter', 'click', 'focus']) {
+				video.addEventListener(event, () => (video.controls = true));
+			}
+			for (const event of ['pointerleave', 'blur']) {
+				video.addEventListener(event, (e) => {
+					// Lifting a finger also counts as leaving. Keep the controls for the next tap.
+					const touch = e instanceof PointerEvent && e.pointerType !== 'mouse';
+					if (!touch && !video.paused) video.controls = false;
+				});
+			}
+			video.addEventListener('pause', () => visible.has(video) && !document.hidden && stopped.add(video));
+			video.addEventListener('play', () => stopped.delete(video));
+			observer.observe(video);
+		});
+	} else {
+		videos.forEach((video) => (video.controls = true));
+	}
+</script>
