@@ -48,8 +48,10 @@ PROBE_NAME = "ios_feedback_probe.py"
 EXTERNAL_FOLDER = "BlenderFeedback"
 SHARED_DOCUMENT = "shared-from-discord.blend"
 FIXTURE_SOURCE = Path(__file__).with_name("file_access_provider_fixture.mm")
-# A healthy main loop ticks every 0.2 s. Longer gaps read as a frozen app.
-STALL_LIMIT = 2.0
+# A healthy main loop ticks every 0.2 s. Longer gaps read as a frozen app. Opening the first render
+# window after a launch takes 1 to 2 s in the simulator; a render that blocks the main loop takes
+# more than 4 s.
+STALL_LIMIT = 3.0
 # An EEVEE F12 render holds the main loop until it finishes, as it does in desktop Blender, so
 # the render check fails for EEVEE. simulator_ui_suite.py runs it with --render-engine CYCLES.
 RENDER_ENGINES = ("BLENDER_EEVEE", "CYCLES")
