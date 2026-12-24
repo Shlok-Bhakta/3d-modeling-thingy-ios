@@ -1,6 +1,8 @@
 # Gesture recording evidence
 
-The public video guide contains 17 captures from the linked iPad simulator app.
+The first public video guide used 17 captures from the iPad simulator app. The clips on the
+site today are newer (see `docs-media/README.md`), but these recipes still replay the gestures.
+
 The gesture recognizers and Blender editors run normally. No app code was changed
 for recording. Teal touch markers and captions are added after capture using the
 injected contact coordinates and recording-relative timestamps.
@@ -60,7 +62,7 @@ setup outside the recording boundary.
 python3 -m unittest discover -s build_files/ios/tests -p test_simulator_gesture_gallery.py
 clang -fobjc-arc -framework Foundation -framework AppKit \
   build_files/ios/simulator_gesture_hid.m -o /tmp/simulator-gesture-hid
-ffmpeg -v error -i docs-media/touch/three-finger-pan.mp4 -f null -
+ffmpeg -v error -i docs-media/clips/pan.mp4 -f null -
 ```
 
 The gallery videos use H.264, yuv420p, 15 fps, silent audio, and fast-start MP4.

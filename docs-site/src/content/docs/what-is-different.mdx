@@ -1,0 +1,76 @@
+---
+title: Coming from desktop Blender
+description: What stays the same, what to tap instead of your usual shortcuts, and what works differently on iPhone and iPad.
+---
+
+import Clip from '../../components/Clip.astro';
+
+You already know this app. The tools, menus, editors, and `.blend` files come from
+Blender 5.3.1, and the goal is parity with the desktop version. What changes is
+how you reach things when there's no keyboard or mouse.
+
+Have a keyboard or mouse connected? Your usual shortcuts and buttons
+[work as they do on a Mac](/3d-modeling-thingy-ios/controls/keyboard-mouse-pencil/).
+
+## What to do instead
+
+### Mouse
+
+| On a computer | With your fingers |
+| --- | --- |
+| Left click | Tap. With the cursor, aim first, then tap anywhere. |
+| Click and drag | Drag. With the cursor, tap, press again right away, then drag. |
+| Double-click | Double-tap. With the cursor, tap three times. |
+| Right click | Hold two fingers still for about 0.3 seconds, then lift. |
+| Middle-drag to orbit | Drag two fingers. |
+| `Shift` middle-drag to pan | Drag three fingers. |
+| Scroll wheel to zoom | Pinch. |
+
+### Shortcuts
+
+| Shortcut | Without a keyboard |
+| --- | --- |
+| Undo, Redo | Tap with two fingers, or with three. |
+| `F3` Search | Tap with four fingers. |
+| `Shift`, `Ctrl`, or `Alt` click | Tap the wrench, tap the key, then click. See [on-screen keys](/3d-modeling-thingy-ios/controls/on-screen-keys/). |
+| `Return`, `Esc` | Tap the wrench, then **Return** or **Esc**. |
+| `G`, `R`, `S` | Pick the Move, Rotate, or Scale tool on the left and drag its gizmo. |
+| `Tab` | Use the mode menu at the top left of the viewport. |
+| `E`, `I`, `Ctrl B`, `Ctrl R`, `K` | Pick the tool on the left in Edit Mode. |
+| `Shift A` | Open the **Add** menu. |
+| `Shift D`, `X` | Hold two fingers for the context menu, then choose **Duplicate Objects** or **Delete**. |
+| `A` | **Select > All** |
+| `N` | Tap the small arrow at the right edge of the viewport, or use **View > Sidebar**. |
+| Numpad `1`, `3`, `7` | Tap an axis on the gizmo at the top right of the viewport. |
+| Numpad `0`, `5` | Tap the camera or grid button under that gizmo. |
+| `Z` | Use the shading buttons at the top right of the viewport. |
+| `F12` | **Render > Render Image** |
+
+Can't find a command? Tap with four fingers and search for it.
+
+<Clip name="task-extrude" caption="Edit Mode and Extrude without Tab or E." />
+
+[Everyday tasks](/3d-modeling-thingy-ios/workflow/everyday-tasks/) shows more of these on video.
+
+## What works differently
+
+- **Your finger moves a cursor at first.** You can
+  [switch to touch mode](/3d-modeling-thingy-ios/controls/touch/#touch-mode) and tap things
+  directly. Many people use both.
+- **Folders need your permission.** iOS doesn't let apps browse the whole device.
+  [Add a folder once](/3d-modeling-thingy-ios/workflow/files-and-windows/#add-an-external-folder)
+  and the app remembers it.
+- **Windows fill the screen.** Preferences, the file browser, and renders have a
+  round close button at the bottom left.
+- **Preferences don't save themselves.** iOS closes apps without a normal quit, so
+  [tap Save Preferences](/3d-modeling-thingy-ios/workflow/settings/#save-your-preferences) after
+  changing something.
+- **Memory is tighter.** iOS closes apps that use too much, so save before heavy
+  renders and scenes.
+
+## What isn't there yet
+
+OSL shaders, Hydra rendering, VR, and SpaceMouse support aren't available. Python-only
+add-ons can work, but ones that need desktop libraries or other programs won't. Read
+[What doesn't work](/3d-modeling-thingy-ios/limitations/) before bringing over a project that
+depends on them.

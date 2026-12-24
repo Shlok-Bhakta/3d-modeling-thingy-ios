@@ -2,7 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
+import json
 from pathlib import Path
+import re
 import unittest
 
 
@@ -37,18 +39,24 @@ class ReleaseDocsSiteTests(unittest.TestCase):
     def test_release_guide_covers_every_ios_control_group(self) -> None:
         docs = SITE / "src" / "content" / "docs"
         required_pages = (
-            "index.md",
+            "index.mdx",
+            "what-is-different.mdx",
             "install.md",
-            "controls/touch.md",
-            "controls/keyboard-mouse-pencil.md",
-            "workflow/files-and-windows.md",
-            "workflow/rendering.md",
+            "controls/touch.mdx",
+            "controls/on-screen-keys.mdx",
+            "controls/keyboard-mouse-pencil.mdx",
+            "controls/video-guide.mdx",
+            "workflow/everyday-tasks.mdx",
+            "workflow/files-and-windows.mdx",
+            "workflow/rendering.mdx",
+            "workflow/settings.mdx",
+            "faq.md",
             "limitations.md",
         )
         for page in required_pages:
             self.assertTrue((docs / page).is_file(), page)
 
-        touch = (docs / "controls" / "touch.md").read_text()
+        touch = (docs / "controls" / "touch.mdx").read_text()
         for control in (
             "One-finger drag",
             "One-finger tap",
@@ -65,7 +73,7 @@ class ReleaseDocsSiteTests(unittest.TestCase):
         ):
             self.assertIn(control, touch)
 
-        hardware = (docs / "controls" / "keyboard-mouse-pencil.md").read_text()
+        hardware = (docs / "controls" / "keyboard-mouse-pencil.mdx").read_text()
         for control in (
             "left, middle, and right buttons",
             "hardware keyboard",
@@ -86,6 +94,41 @@ class ReleaseDocsSiteTests(unittest.TestCase):
         self.assertIn("iOS or iPadOS 18", install)
         self.assertIn("sidestore://install?url=", install)
         self.assertIn("releases/latest/download/Blender-iOS.ipa", install)
+
+    def test_every_clip_has_its_files_and_is_in_the_video_guide(self) -> None:
+        clips = json.loads((MEDIA / "clips" / "clips.json").read_text())
+        files = {path.name for path in (MEDIA / "clips").iterdir()} - {"clips.json"}
+        self.assertEqual({f"{name}.{kind}" for name in clips for kind in ("mp4", "webp")}, files)
+
+        docs = SITE / "src" / "content" / "docs"
+        used = {
+            path.relative_to(docs).as_posix(): set(re.findall(r'<Clip name="([^"]+)"', path.read_text()))
+            for path in docs.rglob("*.mdx")
+        }
+        for page, names in used.items():
+            self.assertEqual(set(), names - set(clips), page)
+        self.assertEqual(set(clips), used["controls/video-guide.mdx"])
+
+    def test_internal_links_and_media_exist(self) -> None:
+        docs = SITE / "src" / "content" / "docs"
+        pages = {}
+        for path in docs.rglob("*.md*"):
+            slug = path.relative_to(docs).with_suffix("").as_posix()
+            pages["" if slug == "index" else f"{slug}/"] = path.read_text()
+
+        def anchors(text: str) -> set[str]:
+            headings = re.findall(r"^#{2,4} (.+)$", text, re.MULTILINE)
+            return {re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-") for heading in headings}
+
+        for slug, text in pages.items():
+            for target, anchor in re.findall(r"/3d-modeling-thingy-ios/([\w./-]*)(?:#([\w-]+))?", text):
+                # Skip links to the GitHub repository, which has the same name.
+                if target.startswith(("issues", "blob", "releases")):
+                    continue
+                with self.subTest(page=slug, target=target, anchor=anchor):
+                    self.assertTrue(target in pages or (MEDIA / target).is_file())
+                    if anchor:
+                        self.assertIn(anchor, anchors(pages[target]))
 
     def test_public_docs_never_load_planista_assets(self) -> None:
         offenders = []

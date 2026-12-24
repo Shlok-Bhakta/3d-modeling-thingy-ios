@@ -8,6 +8,11 @@ or [open a new one](https://github.com/Shlok-Bhakta/3d-modeling-thingy-ios/issue
 
 ## Touch and the cursor
 
+### Where's my shortcut?
+
+[Coming from desktop Blender](/3d-modeling-thingy-ios/what-is-different/#shortcuts) lists what to tap
+instead of `Tab`, `G`, `Shift A`, `N`, and the rest.
+
 ### Why doesn't tapping a button press it?
 
 The app starts with a cursor, like a trackpad. Drag one finger to move the
@@ -85,7 +90,14 @@ smaller image, or fewer samples. See [Rendering](/3d-modeling-thingy-ios/workflo
 
 ### Everything is too small
 
-Open **Edit > Preferences > Interface** and raise **Resolution Scale**.
+Open **Edit > Preferences > Interface**, raise **Resolution Scale**, and tap **Save
+Preferences**. See [Settings worth changing](/3d-modeling-thingy-ios/workflow/settings/#make-the-interface-bigger).
+
+### My settings go back after I close the app
+
+Tap **Save Preferences** at the bottom left of the Preferences window. iOS closes the app
+without a normal quit, so changes aren't saved for you. See
+[Save your preferences](/3d-modeling-thingy-ios/workflow/settings/#save-your-preferences).
 
 ## Add-ons
 
@@ -97,7 +109,8 @@ desktop programs or libraries don't. See
 
 ### Get Extensions is empty
 
-Turn on **Allow Online Access** under **Edit > Preferences > System > Network**.
+Turn on **Allow Online Access** under **Edit > Preferences > System > Network**, then tap
+**Save Preferences**.
 
 ## The app itself
 

@@ -76,9 +76,9 @@ packaged as downloaded so the tool can sign the app and its bundled libraries.
 ## First launch
 
 The first launch may take a little longer. The app opens straight into the
-editor. If you haven't used it before, read the [touch controls](/3d-modeling-thingy-ios/controls/touch/)
-first: you start with a cursor that you aim, then tap to click. You can switch to
-tapping buttons directly.
+editor. Read the [touch controls](/3d-modeling-thingy-ios/controls/touch/) first: you start with a
+cursor that you aim, then tap to click, and you can switch to tapping things directly. If you
+know Blender's shortcuts, see [what to tap instead](/3d-modeling-thingy-ios/what-is-different/).
 Then try moving the startup cube, saving the project, and reopening it.
 
 Stuck? Tap the wrench button in a corner of the screen, then **Help**, to come
