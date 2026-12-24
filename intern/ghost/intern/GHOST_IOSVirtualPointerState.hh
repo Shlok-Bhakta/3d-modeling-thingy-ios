@@ -89,8 +89,14 @@ class GHOST_IOSVirtualPointerState {
     }
     const double delta_x = finger_x - finger_x_;
     const double delta_y = finger_y - finger_y_;
-    const double multiplier = GHOST_IOSPointerAcceleration::multiplier(
-        delta_x, delta_y, timestamp_seconds - last_relative_time_seconds_, input_scale_);
+    /* In touch mode the pointer stays under the finger. */
+    const double multiplier = touch_mode_ ?
+                                  1.0 :
+                                  GHOST_IOSPointerAcceleration::multiplier(
+                                      delta_x,
+                                      delta_y,
+                                      timestamp_seconds - last_relative_time_seconds_,
+                                      input_scale_);
     x_ += delta_x * multiplier;
     y_ += delta_y * multiplier;
     finger_x_ = finger_x;
@@ -219,9 +225,21 @@ class GHOST_IOSVirtualPointerState {
     blender_visible_ = visible;
   }
 
+  /** Fingers point directly, like the Pencil: no arrow, no acceleration, no edge wrapping. */
+  void setTouchMode(const bool enabled)
+  {
+    touch_mode_ = enabled;
+  }
+
+  bool touchMode() const
+  {
+    return touch_mode_;
+  }
+
   bool visible() const
   {
-    return blender_visible_ && source_ != GHOST_IOSPointerSource::Pencil;
+    return blender_visible_ && source_ != GHOST_IOSPointerSource::Pencil &&
+           !(touch_mode_ && source_ == GHOST_IOSPointerSource::Finger);
   }
 
   double x() const
@@ -245,5 +263,6 @@ class GHOST_IOSVirtualPointerState {
   bool initialized_ = false;
   bool relative_active_ = false;
   bool blender_visible_ = true;
+  bool touch_mode_ = false;
   GHOST_IOSPointerSource source_ = GHOST_IOSPointerSource::Finger;
 };

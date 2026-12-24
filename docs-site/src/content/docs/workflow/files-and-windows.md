@@ -49,6 +49,18 @@ for what can run on iPhone and iPad.
 In Files, select a `.blend` file and choose **3D Modeling Thingy** from the share
 or Open In menu. You can also use **File > Open** inside the app.
 
+## Import a model
+
+To bring in an OBJ, FBX, glTF, STL, or another format:
+
+1. Put the file somewhere under **On My iPad > 3D Modeling Thingy** in Files, or
+   [add its folder](#add-an-external-folder) to the app.
+2. In the app, open **File > Import** and choose the format.
+3. Find the file in the app's file browser and confirm the import.
+
+Keep a model's textures and other linked files in the same folder. If you got a
+ZIP, tap it in Files to unpack it first.
+
 ## Add an external folder
 
 The app needs your permission before it can use a folder outside its own
@@ -80,6 +92,5 @@ changing its permissions, or signing the app with a different account.
 ## Close a window
 
 The file browser, render display, and Preferences can open in separate
-windows. Close one with the round button at the top right, or press
-`Command-W` on a keyboard. In the file browser, the close button is in the
-bottom-left corner, so it stays clear of the browser's own controls.
+windows. Close one with the round button in the bottom-left corner, or press
+`Command-W` on a keyboard.

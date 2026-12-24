@@ -4,6 +4,10 @@
 
 #pragma once
 
+#ifdef __APPLE__
+#  include <TargetConditionals.h>
+#endif
+
 #ifdef WITH_OPENIMAGEDENOISE
 #  include <OpenImageDenoise/oidn.hpp>  // IWYU pragma: export
 #endif
@@ -26,6 +30,16 @@ static inline bool openimagedenoise_supported()
 #  endif
 #else
   return false;
+#endif
+}
+
+/* iOS builds only include OpenImageDenoise's Metal device. */
+static inline bool openimagedenoise_cpu_supported()
+{
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+  return false;
+#else
+  return openimagedenoise_supported();
 #endif
 }
 

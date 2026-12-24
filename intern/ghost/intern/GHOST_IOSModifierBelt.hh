@@ -4,7 +4,8 @@
 
 /** \file
  * \ingroup GHOST
- * Native on-screen Shift, Ctrl, Alt, Cmd, Esc and Return keys for touch and Apple Pencil.
+ * Native on-screen Shift, Ctrl, Alt, Cmd, Esc and Return keys for touch and Apple Pencil, and the
+ * switch between the finger cursor and touch mode.
  */
 
 #pragma once
@@ -24,6 +25,9 @@ enum class GHOST_IOSBeltKey { Escape, Return };
 
 @class UIView;
 
+/** Distance from the bottom edge that clears Blender's status bar. */
+inline constexpr CGFloat GHOST_IOS_BELT_BOTTOM_INSET = 40.0f;
+
 /** Receives touches on the belt's keys. Timestamps are `UITouch.timestamp` seconds. */
 @protocol GHOSTIOSModifierBeltDelegate <NSObject>
 - (void)modifierBeltKey:(GHOST_IOSModifier)modifier
@@ -34,14 +38,18 @@ enum class GHOST_IOSBeltKey { Escape, Return };
 - (void)modifierBeltActionKey:(GHOST_IOSBeltKey)key down:(BOOL)down;
 /** The belt was hidden, for example because a hardware keyboard connected. */
 - (void)modifierBeltDidHide;
+/** The touch mode key was tapped. */
+- (void)modifierBeltSetTouchMode:(BOOL)enabled;
 @end
 
 /**
  * Add the belt to \a input_view. It starts collapsed to a small handle in the corner the user
- * last chose. The delegate is not retained.
+ * last chose. \a bottom_left_inset keeps that corner clear of other native buttons. The delegate
+ * is not retained.
  */
 NSObject *GHOST_IOSModifierBelt_create(UIView *input_view,
-                                       id<GHOSTIOSModifierBeltDelegate> delegate);
+                                       id<GHOSTIOSModifierBeltDelegate> delegate,
+                                       CGFloat bottom_left_inset);
 void GHOST_IOSModifierBelt_destroy(NSObject *belt);
 bool GHOST_IOSModifierBelt_containsView(NSObject *belt, UIView *view);
 /** Show each key's state, indexed by #GHOST_IOSModifier. */

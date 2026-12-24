@@ -324,6 +324,8 @@ class GhostModifierBeltIntegrationTests(unittest.TestCase):
             "blender_modifier_control",
             "blender_modifier_alt",
             "blender_modifier_command",
+            "blender_touch_mode",
+            "blender_help",
         ):
             self.assertIn(identifier, source)
         self.assertIn("accessibilityValue", source)
@@ -348,6 +350,14 @@ class GhostModifierBeltIntegrationTests(unittest.TestCase):
         cancel = belt[belt.index("- (void)cancelTracking\n{") :]
         cancel = cancel[: cancel.index("\n}\n")]
         self.assertIn("[self releaseActionKey];", cancel)
+
+    def test_help_opens_the_documentation_site(self) -> None:
+        site = (REPOSITORY / "docs-site" / "astro.config.mjs").read_text()
+        origin = site.split("site: '")[1].split("'")[0]
+        base = site.split("base: '")[1].split("'")[0]
+        belt = BELT_SOURCE.read_text()
+        self.assertIn(f'GHOST_IOSHelpURL = @"{origin}{base}/";', belt)
+        self.assertIn("openURL:[NSURL URLWithString:GHOST_IOSHelpURL]", belt)
 
     def test_belt_moves_and_snaps_to_corners_and_remembers_the_corner(self) -> None:
         source = BELT_SOURCE.read_text()

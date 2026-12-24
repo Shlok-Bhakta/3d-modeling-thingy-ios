@@ -81,12 +81,21 @@ class SettingsHarnessTests(unittest.TestCase):
 
 class BeltHarnessTests(unittest.TestCase):
     def test_expected_clicks_and_corner_pass(self) -> None:
-        self.assertEqual(belt.validate(list(belt.EXPECTED), belt.TOP_LEFT), [])
+        self.assertEqual(belt.validate(list(belt.EXPECTED), belt.TOP_LEFT, True,
+                                       belt.TOUCH_POINT), [])
 
     def test_a_sticky_latch_or_wrong_corner_fails(self) -> None:
         events = [dict(event) for event in belt.EXPECTED]
         events[2]["shift"] = True
-        self.assertEqual(len(belt.validate(events, 3)), 2)
+        self.assertEqual(len(belt.validate(events, 3, True, belt.TOUCH_POINT)), 2)
+
+    def test_touch_mode_must_be_remembered_and_click_under_the_finger(self) -> None:
+        trace = [[0, "LEFTMOUSE", "PRESS", 0, 0, 0, 0, 0.5, 0.5],
+                 [1, "LEFTMOUSE", "RELEASE", 0, 0, 0, 0, 0.5, 0.5]]
+        self.assertEqual(belt.last_press(trace), (0.5, 0.5))
+        self.assertIsNone(belt.last_press([]))
+        failures = belt.validate(list(belt.EXPECTED), belt.TOP_LEFT, None, belt.last_press(trace))
+        self.assertEqual(len(failures), 2)
 
     def test_element_centers_are_normalized(self) -> None:
         hierarchy = {
@@ -101,7 +110,7 @@ class BeltHarnessTests(unittest.TestCase):
     def test_touch_segments_release_every_contact_and_stay_on_screen(self) -> None:
         centers = {identifier: (0.9, 0.9) for identifier in belt.BELT_IDS}
         segments = belt.touch_segments(centers)
-        self.assertEqual(len(segments), 10)
+        self.assertEqual(len(segments), 11)
         for segment in segments:
             down = 0
             for event in segment:

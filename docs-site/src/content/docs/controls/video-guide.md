@@ -7,6 +7,9 @@ Each clip shows one action. The teal dots mark the fingers. The arrow is the
 app's cursor. Watch both: your fingers can be in one editor while the cursor
 sends the gesture to another.
 
+The clips use the cursor, which is how the app starts out. To tap things
+directly instead, turn on [touch mode](/3d-modeling-thingy-ios/controls/touch/#touch-mode).
+
 Use the player's fullscreen button when you want a closer look.
 
 ## Start with the cursor
@@ -69,7 +72,7 @@ Pinch them together to zoom out.
 ### Drag the Move gizmo
 
 Choose the Move tool, then aim at one of its arrows. Tap, put the same finger
-down again, hold briefly, and drag. This changes the cube's location.
+down again, and drag. This changes the cube's location.
 
 <video controls playsinline preload="none" aria-label="Move the cube with a gizmo" poster="/3d-modeling-thingy-ios/touch/move-cube-gizmo.webp">
   <source src="/3d-modeling-thingy-ios/touch/move-cube-gizmo.mp4" type="video/mp4" />
@@ -78,7 +81,7 @@ down again, hold briefly, and drag. This changes the cube's location.
 
 ### Drag a Rotate ring
 
-Choose the Rotate tool and aim at a ring. Use the same tap, hold, and drag
+Choose the Rotate tool and aim at a ring. Use the same tap, press, and drag
 sequence to rotate the cube. The viewing angle stays the same.
 
 <video controls playsinline preload="none" aria-label="Rotate the cube with a gizmo" poster="/3d-modeling-thingy-ios/touch/rotate-cube-gizmo.webp">
@@ -118,10 +121,9 @@ when your fingers are over the viewport.
   <a href="/3d-modeling-thingy-ios/touch/properties-pinch.mp4">Watch this clip.</a>
 </video>
 
-### Move a node with tap, hold, and drag
+### Move a node with tap, press, and drag
 
-Aim at a node's title bar. Tap once, put the same finger down again, hold
-briefly, then drag. The node moves while the viewport stays still.
+Aim at a node's title bar. Tap once, put the same finger down again, then drag. The node moves while the viewport stays still.
 
 <video controls playsinline preload="none" aria-label="Tap, then hold and drag to move a node" poster="/3d-modeling-thingy-ios/touch/tap-hold-drag-node.webp">
   <source src="/3d-modeling-thingy-ios/touch/tap-hold-drag-node.mp4" type="video/mp4" />

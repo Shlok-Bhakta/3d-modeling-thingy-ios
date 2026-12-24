@@ -136,6 +136,56 @@ class GhostVirtualPointerStateTests(unittest.TestCase):
             self.assertEqual(compile_result.returncode, 0, compile_result.stderr)
             subprocess.run([str(executable)], check=True)
 
+    def test_touch_mode_follows_the_finger_and_double_taps_reuse_one_position(self) -> None:
+        harness = r'''
+            #include "GHOST_IOSTouchMode.hh"
+            #include "GHOST_IOSVirtualPointerState.hh"
+            #undef NDEBUG
+            #include <cassert>
+            int main() {
+              GHOST_IOSVirtualPointerState state;
+              state.initialize(2000.0, 1000.0, 2.0);
+              state.setTouchMode(true);
+              assert(!state.visible());
+              /* A quick flick, which the finger cursor would accelerate. */
+              state.moveAbsolute(100.0, 100.0, GHOST_IOSPointerSource::Finger);
+              state.beginRelative(100.0, 100.0, 1.0);
+              state.moveRelativeTo(400.0, 150.0, 1.01);
+              assert(state.x() == 400.0 && state.y() == 150.0);
+              /* A mouse still shows its arrow. */
+              state.setSource(GHOST_IOSPointerSource::Hardware);
+              assert(state.visible());
+              state.setSource(GHOST_IOSPointerSource::Finger);
+              state.setTouchMode(false);
+              assert(state.visible());
+
+              GHOST_IOSTouchTap tap;
+              double x = 100.0, y = 100.0;
+              tap.snap(x, y, 1.0, 2.0);
+              assert(x == 100.0 && y == 100.0);
+              x = 114.0, y = 90.0;
+              tap.snap(x, y, 1.2, 2.0);
+              assert(x == 100.0 && y == 100.0);
+              x = 114.0, y = 90.0;
+              tap.snap(x, y, 2.0, 2.0);
+              assert(x == 114.0 && "a later tap is a new click");
+              /* 15 points further: the next button. */
+              x = 144.0;
+              tap.snap(x, y, 2.1, 2.0);
+              assert(x == 144.0 && "a tap elsewhere is a new click");
+              return 0;
+            }
+        '''
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'touch_mode.cc'
+            executable = Path(directory) / 'touch_mode'
+            source.write_text(harness)
+            subprocess.run(['xcrun', 'clang++', '-std=c++17', '-I',
+                            str(POINTER_STATE_HEADER.parent), str(source), '-o', str(executable)],
+                           check=True, capture_output=True, text=True)
+            result = subprocess.run([str(executable)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_velocity_curve_preserves_precision_accelerates_and_is_bounded(self) -> None:
         harness = textwrap.dedent(
             r"""
@@ -270,7 +320,7 @@ class GhostVirtualPointerIntegrationTests(unittest.TestCase):
         source = WINDOW_SOURCE.read_text()
         handler = source[source.rindex("- (void)handleTap:"): source.rindex("- (void)handleTripleTap:")]
         direct_branch = handler[handler.index("else {"):]
-        self.assertIn("virtual_pointer->click(GHOST_kButtonMaskLeft", handler)
+        self.assertRegex(handler, r"virtual_pointer->click\(\s*GHOST_kButtonMaskLeft")
         self.assertNotIn("getScaledTouchPoint", direct_branch)
         self.assertNotIn("moveAbsolute", direct_branch)
 
@@ -278,7 +328,7 @@ class GhostVirtualPointerIntegrationTests(unittest.TestCase):
         source = WINDOW_SOURCE.read_text()
         self.assertIn("double_tap_drag_gesture_recognizer.numberOfTapsRequired = 1;", source)
         handler = source[
-            source.rindex("- (void)handleDoubleTapDrag:"): source.rindex("- (void)handleTwoFingerHold:")
+            source.rindex("- (void)beginLeftDragFrom:"): source.rindex("- (void)handleTwoFingerHold:")
         ]
         self.assertIn("button(GHOST_kButtonMaskLeft, true", handler)
         self.assertIn("moveRelativeTo", handler)

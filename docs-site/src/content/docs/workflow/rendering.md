@@ -22,6 +22,11 @@ Cycles also includes Metal support for compatible devices. It needs GPU
 features that aren't available everywhere, so the option may not appear.
 Try a short render before committing to a long one.
 
+Denoising works whether you render on the CPU or the GPU, in final renders and in
+the viewport. The denoising step itself always runs on the GPU. If the device
+can't use it, Cycles finishes the render without denoising, so use more samples
+to reduce noise.
+
 ## What's missing
 
 OSL shaders and Blender's Hydra render integration aren't available.

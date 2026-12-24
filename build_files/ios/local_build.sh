@@ -21,7 +21,11 @@ Steps, run in the order given:
   deps        Build the iOS dependency prefix for --target (hours; cached).
   host-tools  Build makesdna, makesrna and the other native code generators.
   app         Configure and build Blender.app for --target.
-  ipa         Package the unsigned device IPA (device target only).
+  dev         Build the device app, then package DevBlender.
+  release     Build the device app, then package 3D Modeling Thingy.
+              Both use the same compiled app and cache, and can be installed
+              side by side. They always build for the device.
+  ipa         Package both unsigned IPAs from the built app (device target only).
   test        Run every unit test in build_files/ios/tests.
   smoke       Boot a temporary iPhone and iPad, run the render smoke test,
               then delete both simulators (simulator target only).
@@ -71,6 +75,7 @@ done
 [[ ${#steps[@]} -gt 0 ]] || { usage >&2; exit 2; }
 for step in "${steps[@]}"; do
   case "$step" in
+    dev|release) target=device ;;
     doctor|fetch|deps|host-tools|app|ipa|test|smoke|ui|all) ;;
     *) echo "unknown step: $step (see --help)" >&2; exit 2 ;;
   esac
@@ -268,18 +273,23 @@ step_app() {
   echo "app: $app_build/bin/Blender.app"
 }
 
-step_ipa() {
+package_ipa() {
   [[ "$target" == device ]] || die "the ipa step needs --target device"
-  log "ipa"
+  local ipa="$release_dir/$1-unsigned.ipa"
+  shift
+  log "ipa -> $ipa"
   mkdir -p "$release_dir"
-  local ipa="$release_dir/DevBlender-test.blenderfoundation.blender.ios-unsigned.ipa"
-  rm -rf "$release_dir/staging"
   "${python:-python3}" build_files/ios/package_sideload_ipa.py \
-    "$app_build/bin/Blender.app" "$ipa" --staging-root "$release_dir/staging"
+    "$app_build/bin/Blender.app" "$ipa" --staging-root "$release_dir/staging" "$@"
+  rm -rf "$release_dir/staging"
   unzip -tq "$ipa"
   echo "ipa: $ipa"
   echo "sha256: $(shasum -a 256 "$ipa" | cut -d' ' -f1)"
 }
+
+package_dev() { package_ipa DevBlender; }
+package_release() { package_ipa 3D-Modeling-Thingy --release; }
+step_ipa() { package_dev; package_release; }
 
 step_test() {
   [[ -n "$python" ]] || die "python3.13 is required (brew install python@3.13)"
@@ -343,6 +353,8 @@ for step in "${steps[@]}"; do
     deps) step_deps ;;
     host-tools) step_host_tools ;;
     app) step_app ;;
+    dev) step_app; package_dev ;;
+    release) step_app; package_release ;;
     ipa) step_ipa ;;
     test) step_test ;;
     smoke) step_smoke ;;

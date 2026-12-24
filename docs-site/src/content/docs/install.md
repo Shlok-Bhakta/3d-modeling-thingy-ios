@@ -27,8 +27,9 @@ TestFlight offers by then.
 
 ## Sideloading
 
-You can also sign the IPA yourself. The IPA on GitHub is the older 5.2.1
-release, about 200 MiB, and still uses the earlier filename, `Blender-iOS.ipa`.
+You can also sign the IPA yourself. It's on the
+[latest release page](https://github.com/Shlok-Bhakta/3d-modeling-thingy-ios/releases/latest), about 210 MiB, and still uses
+the app's earlier filename, `Blender-iOS.ipa`.
 
 A free Apple Account can be used for signing; you don't need to join Apple's
 paid developer program. Free signatures expire after 7 days. Refresh the
@@ -76,7 +77,11 @@ packaged as downloaded so the tool can sign the app and its bundled libraries.
 
 The first launch may take a little longer. The app opens straight into the
 editor. If you haven't used it before, read the [touch controls](/3d-modeling-thingy-ios/controls/touch/)
-first: you aim a cursor and tap to click, rather than tapping buttons directly.
+first: you start with a cursor that you aim, then tap to click. You can switch to
+tapping buttons directly.
 Then try moving the startup cube, saving the project, and reopening it.
+
+Stuck? Tap the wrench button in a corner of the screen, then **Help**, to come
+back to this guide. [Common questions](/3d-modeling-thingy-ios/faq/) covers what trips most people up.
 
 Keep a copy of your projects outside the app before replacing an installation.

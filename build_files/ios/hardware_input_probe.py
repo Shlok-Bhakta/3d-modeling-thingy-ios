@@ -21,6 +21,8 @@ window = bpy.context.window_manager.windows[0]
 input_window = window
 events = []
 ticks = 0
+double_clicks = 0
+stall_seconds = 0
 pointer = None
 case = 'cube'
 number_field = False
@@ -112,13 +114,17 @@ class INPUT_OT_probe(bpy.types.Operator):
     bl_label = 'iOS input regression observer'
 
     def modal(self, context, event):
-        global pointer
+        global pointer, stall_seconds
         pointer = [event.mouse_x, event.mouse_y]
         if event.type not in {'TIMER', 'TIMER_REPORT'}:
-            events.append(dict(type=event.type, value=event.value, x=event.mouse_x,
+            events.append(dict(t=time.monotonic(), type=event.type, value=event.value, x=event.mouse_x,
                                y=event.mouse_y, shift=event.shift, ctrl=event.ctrl,
                                alt=event.alt, oskey=event.oskey))
             del events[:-150]
+        if stall_seconds and event.type == 'LEFTMOUSE' and event.value == 'PRESS':
+            # Stand in for a heavy scene that takes a while to redraw after a click.
+            seconds, stall_seconds = stall_seconds, 0
+            time.sleep(seconds)
         return {'PASS_THROUGH'}
 
     def invoke(self, context, event):
@@ -126,8 +132,18 @@ class INPUT_OT_probe(bpy.types.Operator):
         return {'RUNNING_MODAL'}
 
 
+class INPUT_OT_double_click(bpy.types.Operator):
+    bl_idname = 'wm.ios_input_double_click'
+    bl_label = 'Count double-clicks'
+
+    def execute(self, context):
+        global double_clicks
+        double_clicks += 1
+        return {'FINISHED'}
+
+
 def sample_impl():
-    global ticks, input_window, number_field
+    global ticks, input_window, number_field, stall_seconds
     ticks += 1
     command = folder / 'command.json'
     if command.exists():
@@ -139,6 +155,8 @@ def sample_impl():
             bpy.context.preferences.inputs.view_rotate_method = options['orbit_method']
         if 'scroll_direction' in options:
             bpy.context.preferences.inputs.touchpad_scroll_direction = options['scroll_direction']
+        if 'stall' in options:
+            stall_seconds = options['stall']
         if 'warp' in options:
             window.cursor_warp(*options['warp'])
         if options.get('sidebar'):
@@ -160,6 +178,11 @@ def sample_impl():
             prefs_region = next(r for r in prefs_area.regions if r.type == 'WINDOW')
             with bpy.context.temp_override(window=input_window, area=prefs_area, region=prefs_region):
                 bpy.ops.wm.ios_input_probe('INVOKE_DEFAULT')
+        if options.get('file_browser'):
+            bpy.ops.wm.open_mainfile('INVOKE_DEFAULT')
+        if options.get('close_window'):
+            with bpy.context.temp_override(window=input_window):
+                bpy.ops.wm.window_close()
         if options.get('cycles'):
             bpy.context.scene.render.engine = 'CYCLES'
             bpy.context.scene.cycles.preview_samples = 1
@@ -187,6 +210,7 @@ def sample_impl():
     sidebar = next((r for r in area.regions if r.type == 'UI' and r.width > 1), None)
     state['sidebar'] = ([sidebar.x, sidebar.y, sidebar.width, sidebar.height] if sidebar else None)
     state['sidebar_view'] = list(sidebar.view2d.region_to_view(0, 0)) if sidebar else None
+    state['double_clicks'] = double_clicks
     state['checkbox'] = bpy.context.preferences.inputs.use_emulate_numpad
     state['performance'] = performance
     state['window_count'] = len(bpy.context.window_manager.windows)
@@ -218,6 +242,10 @@ def start():
     setup('cube')
     bpy.utils.register_class(INPUT_OT_probe)
     bpy.utils.register_class(INPUT_PT_sidebar)
+    # Modal operators see a double-click as a press, so count it through a keymap.
+    bpy.utils.register_class(INPUT_OT_double_click)
+    keymap = bpy.context.window_manager.keyconfigs.addon.keymaps.new('3D View', space_type='VIEW_3D')
+    keymap.keymap_items.new('wm.ios_input_double_click', 'LEFTMOUSE', 'DOUBLE_CLICK')
     area, region = view_context()
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.wm.ios_input_probe('INVOKE_DEFAULT')

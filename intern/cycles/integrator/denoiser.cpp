@@ -124,6 +124,7 @@ DenoiseParams get_effective_denoise_params(Device *denoiser_device,
   DCHECK(params.use);
 
   DenoiseParams effective_denoise_params = params;
+  effective_denoise_params.use_gpu |= !openimagedenoise_cpu_supported();
 
   single_denoiser_device = nullptr;
   if (is_single_device(denoiser_device)) {
@@ -192,7 +193,7 @@ unique_ptr<Denoiser> Denoiser::create(Device *denoiser_device,
 #endif
   }
 
-  if (!openimagedenoise_supported()) {
+  if (!openimagedenoise_cpu_supported()) {
     return nullptr;
   }
 

@@ -52,7 +52,7 @@ class ReleaseDocsSiteTests(unittest.TestCase):
         for control in (
             "One-finger drag",
             "One-finger tap",
-            "Tap, then hold and drag",
+            "Tap, then drag",
             "One-finger triple tap",
             "Two-finger tap",
             "Two-finger hold",
