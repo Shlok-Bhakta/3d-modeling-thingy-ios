@@ -20,4 +20,7 @@ simulators. The app handled real injected touches. The teal dots replay the cont
 positions, and the caption bar was added afterwards. No app code was changed for
 recording.
 
+`readme/` holds smaller animated copies of a few clips for the repository's README, because
+GitHub doesn't play videos from the repository there.
+
 When you add a clip, crop out file paths, account names, and network addresses.

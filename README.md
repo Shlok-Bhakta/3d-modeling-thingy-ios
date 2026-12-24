@@ -1,22 +1,42 @@
 # 3D Modeling Thingy
 
-**A full 3D modeling app for iPhone and iPad.** It's based on Blender 5.3.1, keeps
-the desktop interface, adds touch and Apple Pencil controls, and opens ordinary
-`.blend` files.
+**Desktop Blender's tools and interface on iPhone and iPad.** It's based on Blender 5.3.1,
+adds touch and Apple Pencil controls, and opens ordinary `.blend` files.
 
-### [Read the documentation](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/) · [Join the TestFlight beta](https://testflight.apple.com/join/xhRxnVr5) · [Common questions](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/faq/)
+### [Read the guide](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/) · [Join the TestFlight beta](https://testflight.apple.com/join/xhRxnVr5) · [Watch the videos](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/controls/video-guide/) · [Common questions](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/faq/)
 
-![3D Modeling Thingy running on an iPad](docs-media/overview/blender-ipad.webp)
+[![Orbiting, zooming, and moving a model with fingers on an iPad](docs-media/readme/hero.webp)](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/controls/video-guide/)
 
 > **Like it? Pretty please leave a star.** It takes a second, and it helps other
 > people find the app.
+
+## Already know Blender? You know this app
+
+The goal is parity with the desktop version: the same tools, menus, editors, and files.
+The guide assumes you've used Blender on a computer and covers only what's different here.
+
+| Aim a cursor, tap to click | Or touch things directly |
+| --- | --- |
+| ![Aiming the cursor with one finger, then tapping to select](docs-media/readme/cursor-aim-tap.webp) | ![Sculpting with one finger and orbiting with two](docs-media/readme/touch-sculpt.webp) |
+| **Model without a keyboard** | **Pinch and pan any editor** |
+| ![Entering Edit Mode and extruding a face](docs-media/readme/task-extrude.webp) | ![Zooming and panning the node editor](docs-media/readme/nodes.webp) |
+
+| On a computer | With your fingers |
+| --- | --- |
+| Orbit, pan, zoom | Drag two fingers, drag three fingers, pinch |
+| Right click | Hold two fingers |
+| Undo, redo | Tap with two fingers, tap with three |
+| `F3` search | Tap with four fingers |
+| `Shift`, `Ctrl`, `Esc`, `Return` | Tap the wrench for on-screen keys |
+
+[See the full list](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/what-is-different/), including `Tab`, `G`, `Shift A`, and the numpad.
 
 ## What you get
 
 - **Two ways to use your finger.** Aim a cursor for precise work, or switch to
   touch mode and tap things directly.
-- **Shift, Ctrl, Alt, Cmd, Esc, and Return on screen**, so you don't need a keyboard.
-- **Apple Pencil** pressure, tilt, and hover, plus keyboards, mice, and trackpads.
+- **Your usual gear.** Apple Pencil pressure, tilt, and hover, plus keyboards, mice, and
+  trackpads with Blender's shortcuts.
 - **Workbench, EEVEE, and Cycles.** Cycles renders on the CPU, or on the GPU on
   compatible devices.
 - **Your own files.** Open projects from the Files app, cloud folders, and network
@@ -31,8 +51,9 @@ a project over.
 
 1. [Install the app](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/install/). You need iOS or
    iPadOS 18 or newer.
-2. [Learn the touch controls](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/controls/touch/), or
-   [watch the short videos](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/controls/video-guide/).
+2. [Learn the touch controls](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/controls/touch/), then see
+   [everyday tasks](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/workflow/everyday-tasks/) and
+   [settings worth changing](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/workflow/settings/).
 3. Stuck? Tap the wrench button in the app, then **Help**, or read the
    [common questions](https://shlok-bhakta.github.io/3d-modeling-thingy-ios/faq/).
 
