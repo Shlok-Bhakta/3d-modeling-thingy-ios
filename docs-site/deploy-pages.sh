@@ -24,7 +24,8 @@ trap cleanup EXIT
 
 git -C "$repository" fetch "$remote" gh-pages
 git -C "$repository" worktree add --detach "$worktree" "$remote/gh-pages"
-rsync -a --delete --exclude .git --exclude devblender/ --exclude pr/ \
+# Compare contents. The search index entry can keep its size and time while pointing elsewhere.
+rsync -a --checksum --delete --exclude .git --exclude devblender/ --exclude pr/ \
   "$site_dir/dist/" "$worktree/"
 touch "$worktree/.nojekyll"
 
