@@ -22,6 +22,7 @@ The default cases cover:
 
 - Turntable and trackball orbit; Object and Pose move gizmos with mouse and touch.
 - Keyboard transforms and mode switching, right click, and Shift/Ctrl middle-button navigation.
+- Transforms typed by key label on German, French, Dvorak, and Russian hardware layouts. The observer selects the layout inside UIKit, and iOS translates each key.
 - Three consecutive wheel reports that zoom without rotating, panning, or moving the pointer.
 - Shift, Ctrl, Shift+Ctrl, and Alt scrolling, including the direction after iPad Shift-axis remapping. Native bindings pan the Graph Editor vertically with Shift, pan the timeline horizontally with Ctrl, and step frames with Alt.
 - Scrolling a long sidebar without zooming the viewport.

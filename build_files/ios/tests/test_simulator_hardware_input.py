@@ -149,5 +149,27 @@ class ModifiedWheelAcceptanceTests(unittest.TestCase):
 
 
 
+class LayoutAcceptanceTests(unittest.TestCase):
+    def setUp(self):
+        self.after = dict(location=[0, -1, 1])
+        self.samples = [dict(platform=dict(layout_error='', key_presses=[
+            dict(usage=0x0a, label='g'), dict(usage=0x1d, label='y'),
+            dict(usage=0x1c, label='z'), dict(usage=0x38, label='-')]))]
+
+    def test_accepts_keys_that_follow_their_labels(self):
+        HARDWARE.assert_layout_keys('layout-german', self.after, self.samples)
+
+    def test_rejects_the_positions_of_a_us_keyboard(self):
+        # What build 14 did: Y moved along Z, and `-` inverted the value instead of negating it.
+        self.after['location'] = [0, 1, 1]
+        with self.assertRaisesRegex(AssertionError, 'German: keys labelled'):
+            HARDWARE.assert_layout_keys('layout-german', self.after, self.samples)
+
+    def test_a_layout_ios_did_not_apply_is_an_invalid_fixture(self):
+        self.samples[0]['platform']['key_presses'][1]['label'] = 'z'
+        with self.assertRaisesRegex(AssertionError, 'invalid fixture'):
+            HARDWARE.assert_layout_keys('layout-german', self.after, self.samples)
+
+
 if __name__ == '__main__':
     unittest.main()

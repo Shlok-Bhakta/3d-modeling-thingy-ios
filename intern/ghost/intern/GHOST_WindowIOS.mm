@@ -12,6 +12,7 @@
 #include "GHOST_IOSFileAccess.hh"
 #include "GHOST_IOSFileDrop.hh"
 #include "GHOST_IOSInputTuning.hh"
+#include "GHOST_IOSKeyLayout.hh"
 #include "GHOST_IOSModifierBelt.hh"
 #include "GHOST_IOSModifierLatch.hh"
 #include "GHOST_IOSPencilContact.hh"
@@ -599,6 +600,7 @@ static GHOST_TKey convertKeyboardHIDUsage(const UIKeyboardHIDUsage usage)
     case UIKeyboardHIDUsageKeyboardCloseBracket:
       return GHOST_kKeyRightBracket;
     case UIKeyboardHIDUsageKeyboardBackslash:
+    case UIKeyboardHIDUsageKeyboardNonUSPound:
     case UIKeyboardHIDUsageKeyboardNonUSBackslash:
       return GHOST_kKeyBackslash;
     case UIKeyboardHIDUsageKeyboardSemicolon:
@@ -1163,7 +1165,9 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
       continue;
     }
 
-    const GHOST_TKey key = convertKeyboardHIDUsage(ui_key.keyCode);
+    NSString *label = ui_key.charactersIgnoringModifiers;
+    const GHOST_TKey key = IOS_key_from_layout(convertKeyboardHIDUsage(ui_key.keyCode),
+                                               label.length == 1 ? [label characterAtIndex:0] : 0);
     const bool is_down = event_type == GHOST_kEventKeyDown;
     if (is_down && onscreen_keyboard_active) {
       text_field_stale = true;
