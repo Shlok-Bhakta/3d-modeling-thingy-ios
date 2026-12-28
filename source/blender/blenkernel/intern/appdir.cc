@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "BLI_build_config.hh"
 #include "BLI_fileops.hh"
 #include "BLI_fileops_types.hh"
 #include "BLI_listbase.hh"
@@ -138,9 +139,9 @@ static char *blender_version_decimal(const int version)
 
 const char *BKE_appdir_folder_default()
 {
-#ifndef WIN32
+#if !defined(WIN32) && !defined(OS_IOS)
   return BLI_dir_home();
-#else  /* Windows */
+#else  /* Windows, and iOS where apps can't write to the home folder. */
   static char documentfolder[FILE_MAXDIR];
 
   if (BKE_appdir_folder_documents(documentfolder)) {
@@ -148,7 +149,7 @@ const char *BKE_appdir_folder_default()
   }
 
   return nullptr;
-#endif /* WIN32 */
+#endif
 }
 
 const char *BKE_appdir_folder_root()

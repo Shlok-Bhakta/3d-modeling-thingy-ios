@@ -14,6 +14,9 @@ blend-compat:   save factory and modified scenes in the app, report each file's 
 save:           File > Save on an untitled, modified scene through Blender's file browser
                 into an external Files folder, then save in place and over a document
                 opened from Files. The main loop must keep ticking.
+default-folder: with an untitled project and the app's container locked the way iOS locks it on a
+                device, Save, Save As Image after a render, Open and Import must start in
+                Documents, and both saves must write the file without choosing a folder.
 render:         F12 with EEVEE and Cycles, then close the render window with its native
                 button. The main loop must not stall and the window must close.
 open-document:  open a .blend from Files by tapping it in the Files app, and through
@@ -40,7 +43,8 @@ import subprocess
 import time
 
 
-CHECKS = ("import-picker", "blend-compat", "save", "render", "open-document", "button-placement")
+CHECKS = ("import-picker", "blend-compat", "save", "default-folder", "render", "open-document",
+          "button-placement")
 ADD_LOCATION_BUTTON_ID = "blender_file_browser_add_location"
 ADD_LOCATION_TITLE = "Add Folder"
 CLOSE_BUTTON_ID = "blender_child_window_close"
@@ -353,6 +357,17 @@ def evaluate_document_open(before: dict, after: dict, expected: Path, label: str
     return problems
 
 
+def evaluate_default_folder(label: str, documents: Path, folder: str, saves: bool,
+                            written: list[str]) -> list[str]:
+    """An untitled project's file browser must start where the app is allowed to write."""
+    problems = []
+    if Path(folder).resolve() != documents.resolve():
+        problems.append(f"{label}: the file browser started in {folder!r}, not Documents")
+    if saves and not written:
+        problems.append(f"{label}: accepting the suggested folder and name did not write a file")
+    return problems
+
+
 def evaluate_render(engine: str, gap: float, closed: bool) -> list[str]:
     problems = []
     if gap > STALL_LIMIT:
@@ -633,6 +648,61 @@ result["filepath"] = bpy.data.filepath
             "problems": problems}
 
 
+# (label, setup with the 3D Viewport in context, operator, whether accepting the browser saves)
+DEFAULT_FOLDER_STEPS = (
+    ("Save As Image", '''scene = bpy.context.scene
+scene.render.engine = "BLENDER_WORKBENCH"
+scene.render.resolution_percentage = 5
+bpy.ops.render.render()
+area.type = "IMAGE_EDITOR"
+area.spaces.active.image = bpy.data.images["Render Result"]
+''', "image.save_as", True),
+    ("Open", "", "wm.open_mainfile", False),
+    ("Import", "", "wm.obj_import", False),
+    ("Save", "", "wm.save_mainfile", True),
+)
+
+
+def check_default_folder(session: Session) -> dict:
+    documents = session.container / "Documents"
+    steps, problems = {}, []
+    session.launch()
+    mode = session.container.stat().st_mode
+    # iOS does not let an app write to the top of its own container. The simulator does.
+    session.container.chmod(0o555)
+    try:
+        for label, setup, operator, saves in DEFAULT_FOLDER_STEPS:
+            session.command("bpy.ops.wm.read_homefile(use_factory_startup=True)\n")
+            session.wait_ticks(5)
+            before = {path.name for path in documents.iterdir()}
+            if setup:
+                session.command(VIEW3D_CONTEXT + setup)
+                session.wait_ticks(5)
+            # The setup can turn the 3D Viewport into another editor.
+            context = VIEW3D_CONTEXT.replace('"VIEW_3D"', '"IMAGE_EDITOR"') if setup else VIEW3D_CONTEXT
+            session.command(context + f'''with bpy.context.temp_override(window=win, area=area, region=region):
+    result["invoke"] = sorted(bpy.ops.{operator}("INVOKE_DEFAULT"))
+''')
+            session.wait_ticks(5)
+            browser = session.command(FILE_BROWSER_CONTEXT +
+                                      'result["folder"] = os.fsdecode(params.directory)\n'
+                                      'result["name"] = params.filename\n')
+            session.screenshot("default-folder-" + label.lower().replace(" ", "-"))
+            session.command(FILE_BROWSER_CONTEXT + f'''with bpy.context.temp_override(window=win, area=area, region=region):
+    bpy.ops.file.{"execute" if saves else "cancel"}()
+''')
+            session.wait_ticks(10)
+            written = sorted({path.name for path in documents.iterdir()} - before)
+            steps[label] = {"folder": browser["folder"], "name": browser["name"], "written": written}
+            problems += evaluate_default_folder(label, documents, browser["folder"], saves, written)
+            for name in written:
+                (documents / name).unlink()
+    finally:
+        session.container.chmod(mode & 0o777)
+        session.terminate()
+    return {"steps": steps, "problems": problems}
+
+
 def check_render(session: Session, cycles: int, engines=RENDER_ENGINES) -> dict:
     session.launch()
     session.command('bpy.ops.wm.read_homefile()\n')
@@ -831,6 +901,8 @@ def main() -> int:
                 report[check] = check_blend_compat(session, args.host_blender)
             elif check == "save":
                 report[check] = check_save(session)
+            elif check == "default-folder":
+                report[check] = check_default_folder(session)
             elif check == "render":
                 report[check] = check_render(session, args.render_cycles,
                                              args.render_engine or RENDER_ENGINES)

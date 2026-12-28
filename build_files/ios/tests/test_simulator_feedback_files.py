@@ -115,6 +115,27 @@ class DocumentOpenTests(unittest.TestCase):
         self.assertIn("expected shared-from-discord.blend", untitled[0])
 
 
+class DefaultFolderTests(unittest.TestCase):
+    DOCUMENTS = Path("/container/Documents")
+
+    def test_starting_in_documents_and_writing_there_passes(self):
+        self.assertEqual(MODULE.evaluate_default_folder(
+            "Save", self.DOCUMENTS, "/container/Documents/", True, ["Untitled.blend"]), [])
+        self.assertEqual(MODULE.evaluate_default_folder(
+            "Open", self.DOCUMENTS, "/container/Documents/", False, []), [])
+
+    def test_locked_container_root_is_reported_with_the_lost_file(self):
+        problems = MODULE.evaluate_default_folder("Save", self.DOCUMENTS, "/container/", True, [])
+        self.assertEqual(len(problems), 2)
+        self.assertIn("not Documents", problems[0])
+        self.assertIn("did not write", problems[1])
+
+    def test_steps_are_valid_python(self):
+        for label, setup, _operator, _saves in MODULE.DEFAULT_FOLDER_STEPS:
+            with self.subTest(label=label):
+                compile(MODULE.VIEW3D_CONTEXT + setup, label, "exec")
+
+
 class PickerTests(unittest.TestCase):
     BLEND = Path("/files/BlenderFeedback/shared-from-discord.blend")
     FBX = Path("/files/BlenderFeedback/cube.fbx")
