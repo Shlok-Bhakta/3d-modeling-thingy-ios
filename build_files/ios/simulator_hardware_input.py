@@ -19,7 +19,17 @@ HERE = Path(__file__).resolve().parent
 CASES = ('middle', 'gizmos', 'touch', 'keyboard', 'pan', 'zoom', 'wheel', 'wheel-shift',
          'wheel-ctrl', 'wheel-shift-ctrl', 'wheel-alt', 'cursor', 'cursor-load', 'click',
          'sidebar', 'preferences', 'idle', 'button-chord', 'text-return', 'area-resize',
-         'touch-orbit-direction', 'child-escape', 'touch-mode', 'touch-fast-drag')
+         'touch-orbit-direction', 'child-escape', 'touch-mode', 'touch-fast-drag',
+         'layout-german', 'layout-french', 'layout-dvorak', 'layout-russian')
+# #89: iOS's name for each hardware layout, and the HID usage of the key that carries each label.
+# Russian has no Latin letters, so its keys act as the US key in the same position.
+LAYOUTS = {
+    'layout-german': ('German', dict(g=0x0a, y=0x1d, z=0x1c, minus=0x38)),
+    'layout-french': ('French', dict(g=0x0a, y=0x1c, z=0x1a, minus=0x2e)),
+    'layout-dvorak': ('Dvorak', dict(g=0x18, y=0x17, z=0x38, minus=0x34)),
+    'layout-russian': ('Russian', dict(g=0x0a, y=0x1c, z=0x1d, minus=0x2d)),
+}
+RUSSIAN_LABELS = dict(g='п', y='н', z='я', minus='-')
 # With the finger cursor, two-finger gestures act on the editor under the cursor by design. This
 # case reproduces the TestFlight report that asks for them to act under the fingers instead,
 # which is what touch mode does.
@@ -144,6 +154,21 @@ def assert_modified_wheel(before, after, samples, modifiers):
         assert bool(wheel[0][flag]) == (flag in modifiers), f'{flag} was incorrect on the wheel event'
 
 
+def assert_layout_keys(case, after, samples):
+    """G, Y, 1, -, Enter then G, Z, 1, Enter, typed by label, must move to Y -1 and Z +1."""
+    layout, usages = LAYOUTS[case]
+    labels = RUSSIAN_LABELS if case == 'layout-russian' else dict(g='g', y='y', z='z', minus='-')
+    platform = samples[-1]['platform']
+    assert not platform.get('layout_error'), f"invalid fixture: {platform['layout_error']}"
+    typed = {press['usage']: press['label'] for press in platform['key_presses']}
+    expected = {usage: labels[name] for name, usage in usages.items()}
+    assert {usage: typed.get(usage) for usage in expected} == expected, \
+        f'invalid fixture: iOS did not apply the {layout} layout: {typed}'
+    location = [round(value, 3) for value in after['location']]
+    assert location == [0, -1, 1], \
+        f'{layout}: keys labelled G, Y, -, Z moved the object to {location}, not [0, -1, 1]'
+
+
 def headed_simulator_available():
     """Xcode 27.3 ships DeviceHub instead of Simulator.app, and DeviceHub does not provide the
     accessory service that delivers a held Alt with wheel events."""
@@ -189,6 +214,8 @@ def exercise(app: Path, device: str, output: Path, case, kind, method, skip_inst
     environment = dict(os.environ, SIMCTL_CHILD_DYLD_INSERT_LIBRARIES=str(observer))
     if orientation == 'landscape':
         environment['SIMCTL_CHILD_BLENDER_INPUT_LANDSCAPE'] = '1'
+    if case in LAYOUTS:
+        environment['SIMCTL_CHILD_BLENDER_KEYBOARD_LAYOUT'] = LAYOUTS[case][0]
     launch = run('xcrun', 'simctl', 'launch', '--terminate-running-process',
                  f'--stdout={folder / "app-stdout.log"}', f'--stderr={folder / "app-stderr.log"}',
                  device, bundle, '--factory-startup', '--python-exit-code', '7',
@@ -716,6 +743,19 @@ def exercise(app: Path, device: str, output: Path, case, kind, method, skip_inst
                        dict(mouse=[0, 0], buttons=2, wait=.4), dict(mouse=[0, 0], wait=.4)]
             events += key(0x29)
             assert_case('keyboard-move-and-mode', before, events, keyboard_assertion)
+
+        elif case in LAYOUTS:
+            def key(usage):
+                return [dict(key=usage, phase=1, wait=.08), dict(key=usage, phase=2, wait=.08)]
+            usages = LAYOUTS[case][1]
+            # The number pad types 1 on every layout; French needs Shift for it on the number row.
+            keypad_1, enter = 0x59, 0x28
+            events = key(usages['g']) + key(usages['y']) + key(keypad_1) + key(usages['minus'])
+            events += key(enter) + [dict(mouse=[0, 0], wait=.3)]
+            events += key(usages['g']) + key(usages['z']) + key(keypad_1) + key(enter)
+            events += [dict(mouse=[0, 0], wait=.5)]
+            assert_case(case, before, events,
+                        lambda b, a, samples: assert_layout_keys(case, a, samples))
     finally:
         if recorder:
             recorder.send_signal(signal.SIGINT)

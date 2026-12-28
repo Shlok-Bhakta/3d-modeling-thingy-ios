@@ -824,3 +824,21 @@ points) still fits them.
 with real Simulator touches, checks a plain tap doesn't end them, then taps the
 belt's Return or Esc and requires the cut to be applied, or the line kept or
 dropped.
+
+## ADR-0039: Hardware shortcuts follow the key's label
+
+- Status: accepted; simulator acceptance passes, a physical German keyboard is pending
+- Date: 2026-12-28
+
+Issue #89: on a German Magic Keyboard, Y and Z were swapped and punctuation was
+in the wrong place. GHOST mapped `UIKey.keyCode`, which names a key by its
+position on a US keyboard, so every other layout got US shortcuts.
+
+`GHOST_IOSKeyLayout.hh` now picks the key from `charactersIgnoringModifiers`,
+which iOS has already translated for the active layout. Two cases still use the
+position. The number row does, as on macOS, because a French one types `&` and
+`é` without Shift. So do labels Blender has no key for, such as Cyrillic letters
+or `ü`; macOS drops those, which would leave Russian without letter shortcuts.
+
+Text entry is unchanged and still uses `characters`. Entering a digit during a
+transform on a French number row therefore still needs Shift.
