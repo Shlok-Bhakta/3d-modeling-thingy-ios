@@ -149,13 +149,31 @@ dismiss it. The guide was removed; TestFlight notes link to the public
 documentation instead. `build_files/ios/simulator_first_launch.py` checks that a
 fresh install on an iPhone in landscape reaches Blender with nothing over it.
 
+Blender's own splash screen carries the two things a new user needs instead.
+`release/ios/scripts/startup/ios_splash.py`, which `creator_ios.cmake` installs
+next to Blender's startup scripts, adds a **Cursor** or **Touch** choice and a
+link to the user guide to Quick Setup, and the link to the regular splash. The
+upstream splash menus are unchanged. The choice is the same one the belt's
+Cursor key switches, reached through the `_ios_touch_mode` Python module.
+
+In cursor mode a direct tap clicks at the cursor and misses the button, so
+`wm_platform_ios.cc` makes fingers act where they land while Quick Setup is
+open. When it closes, the stored choice applies, which is the cursor unless the
+user picked **Touch**. `simulator_quick_setup.py` covers this.
+
+A finger jumps to a button without passing over it first. Blender needs one pass
+of its main loop to leave the button of the previous tap and highlight the new
+one, so a press sent together with the jump hits nothing. `GHOST_IOSEventHold.hh`
+holds everything that follows such a jump for one pass, in order.
+
 ## App branding
 
 The app is not Blender, so iOS builds do not show Blender's logo. The app icon
 is `release/ios/modeling3d.icon`. `wm_platform_ios.cc` points Blender's
-existing `BLENDER_CUSTOM_SPLASH` override at `release/ios/splash.png`, which
-`creator_ios.cmake` installs under `datafiles/ios`; `generate_splash.swift`
-redraws it. `platform_ios.cmake` sets `BLENDER_PLATFORM_ICONS_SVG_DIR`, and
+existing `BLENDER_CUSTOM_SPLASH` override at `release/ios/splash.png`, or at
+`splash_compact.png` where the full image would push Quick Setup's Continue
+button off a short screen. `creator_ios.cmake` installs both under
+`datafiles/ios`; `generate_splash.swift` redraws them. `platform_ios.cmake` sets `BLENDER_PLATFORM_ICONS_SVG_DIR`, and
 the icon list in `editors/datafiles/CMakeLists.txt` takes any SVG found there
 in place of Blender's. `release/ios/icons_svg` replaces `blender` (the top bar
 menu, file browser and About icons) and `blender_logo_large`. The Donate to

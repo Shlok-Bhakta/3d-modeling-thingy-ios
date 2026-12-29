@@ -70,8 +70,6 @@ static const GHOST_IOSBeltActionKeyInfo GHOST_IOS_ACTION_KEYS[] = {
      @"Confirms the current tool"},
 };
 
-static NSString *const GHOST_IOSTouchModeChanged = @"GHOST_IOSTouchModeChanged";
-
 static os_log_t GHOST_IOSModifierBeltLog()
 {
   static os_log_t log = os_log_create("org.blender.ios", "modifier-belt");
@@ -587,10 +585,7 @@ static void GHOST_IOSTouchModeButtonUpdate(UIButton *button)
 
 - (void)handleTouchMode
 {
-  const bool enabled = !GHOST_IOSTouchMode_enabled();
-  GHOST_IOSTouchMode_setEnabled(enabled);
-  [delegate_ modifierBeltSetTouchMode:enabled];
-  [NSNotificationCenter.defaultCenter postNotificationName:GHOST_IOSTouchModeChanged object:nil];
+  GHOST_IOSTouchMode_setEnabled(!GHOST_IOSTouchMode_enabled());
 }
 
 - (void)handleHelp

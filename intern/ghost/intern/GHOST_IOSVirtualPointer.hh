@@ -39,7 +39,6 @@ class GHOST_IOSVirtualPointer {
                     const GHOST_TabletData &tablet = GHOST_TABLET_DATA_NONE);
   void warp(double x, double y);
   void setSource(GHOST_IOSPointerSource source);
-  void setTouchMode(bool enabled);
   bool touchMode() const;
 
   void button(GHOST_TButton button,

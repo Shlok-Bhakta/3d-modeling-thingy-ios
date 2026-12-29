@@ -15,6 +15,7 @@
 
 // #define __CARBONSOUND__
 
+#include "GHOST_IOSEventHold.hh"
 #include "GHOST_System.hh"
 
 #include <memory>
@@ -276,6 +277,9 @@ class GHOST_SystemIOS : public GHOST_System {
 
   /** Keep polling APIs synchronized with UIKit events dispatched outside processEvents(). */
   GHOST_TSuccess pushEvent(std::unique_ptr<const GHOST_IEvent> event);
+  /** The cursor event that was just pushed jumped to a finger, see #GHOST_IOSEventHold. */
+  void pointerJumped();
+  GHOST_TSuccess disposeWindow(GHOST_IWindow *window) override;
   void updateModifierState(GHOST_TModifierKey modifier, bool down);
 
   GHOST_IOSVirtualPointer *virtualPointer() const
@@ -314,6 +318,8 @@ class GHOST_SystemIOS : public GHOST_System {
   /** Event has been processed directly by Cocoa (or NDOF manager)
    * and has sent a ghost event to be dispatched */
   bool outside_loop_event_processed_;
+
+  GHOST_IOSEventHold<std::unique_ptr<const GHOST_IEvent>> event_hold_;
 
   /** State of the modifiers. */
   GHOST_ModifierKeys modifier_keys_;

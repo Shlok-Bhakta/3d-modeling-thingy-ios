@@ -5,7 +5,14 @@
 import AppKit
 import Foundation
 
-let size = NSSize(width: 1000, height: 500)
+let arguments = CommandLine.arguments
+guard arguments.count == 2 || (arguments.count == 3 && arguments[2] == "--compact") else {
+    fatalError("Usage: swift generate_splash.swift path/to/splash.png [--compact]")
+}
+// Shorter than Blender's 1000 by 500, so Quick Setup fits an iPhone in landscape. The compact
+// banner is for the shortest screens, such as iPhone SE.
+let compact = arguments.count == 3
+let size = NSSize(width: 1000, height: compact ? 110 : 360)
 guard let bitmap = NSBitmapImageRep(
     bitmapDataPlanes: nil,
     pixelsWide: Int(size.width),
@@ -48,6 +55,12 @@ cube.line(to: NSPoint(x: 500, y: 295))
 cube.line(to: NSPoint(x: 604, y: 355))
 cube.move(to: NSPoint(x: 500, y: 295))
 cube.line(to: NSPoint(x: 500, y: 175))
+let placement = NSAffineTransform()
+placement.translateX(by: compact ? 260 : 500, yBy: compact ? 16 : 122)
+placement.scale(by: compact ? 0.325 : 0.75)
+placement.translateX(by: -500, yBy: -175)
+cube.transform(using: placement as AffineTransform)
+cube.lineWidth = compact ? 5 : 8
 NSColor.white.setStroke()
 cube.stroke()
 
@@ -59,15 +72,15 @@ let attributes: [NSAttributedString.Key: Any] = [
 ]
 let titleSize = title.size(withAttributes: attributes)
 title.draw(
-    at: NSPoint(x: (size.width - titleSize.width) / 2, y: 73),
+    at: NSPoint(x: compact ? 325 : (size.width - titleSize.width) / 2,
+                y: compact ? (size.height - titleSize.height) / 2 : 36),
     withAttributes: attributes
 )
 
 NSGraphicsContext.current?.flushGraphics()
 NSGraphicsContext.restoreGraphicsState()
 
-guard CommandLine.arguments.count == 2,
-      let png = bitmap.representation(using: .png, properties: [:]) else {
-    fatalError("Usage: swift generate_splash.swift path/to/splash.png")
+guard let png = bitmap.representation(using: .png, properties: [:]) else {
+    fatalError("Cannot encode splash")
 }
-try png.write(to: URL(fileURLWithPath: CommandLine.arguments[1]))
+try png.write(to: URL(fileURLWithPath: arguments[1]))

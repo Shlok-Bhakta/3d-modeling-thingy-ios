@@ -38,8 +38,6 @@ inline constexpr CGFloat GHOST_IOS_BELT_BOTTOM_INSET = 40.0f;
 - (void)modifierBeltActionKey:(GHOST_IOSBeltKey)key down:(BOOL)down;
 /** The belt was hidden, for example because a hardware keyboard connected. */
 - (void)modifierBeltDidHide;
-/** The touch mode key was tapped. */
-- (void)modifierBeltSetTouchMode:(BOOL)enabled;
 @end
 
 /**

@@ -1037,13 +1037,6 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
                     utf8:nullptr];
 }
 
-- (void)modifierBeltSetTouchMode:(BOOL)enabled
-{
-  if (virtual_pointer != nullptr) {
-    virtual_pointer->setTouchMode(enabled);
-  }
-}
-
 - (void)modifierBeltDidHide
 {
   if (modifier_latch == nullptr) {

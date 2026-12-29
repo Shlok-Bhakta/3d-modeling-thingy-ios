@@ -44,10 +44,16 @@ macro(blender_platform_install_bundle_resources)
     FILES "${OSX_APP_SOURCEDIR}/PkgInfo"
     DESTINATION "Blender.app"
   )
-  # The app's own splash image, which `wm_platform_ios.cc` loads in place of Blender's.
+  # The app's own splash images. `wm_platform_ios.cc` loads one in place of Blender's.
   install(
     FILES "${CMAKE_SOURCE_DIR}/release/ios/splash.png"
+          "${CMAKE_SOURCE_DIR}/release/ios/splash_compact.png"
     DESTINATION "${TARGETDIR_VER}/datafiles/ios"
+  )
+  # Startup scripts that add to Blender's interface without changing its own scripts.
+  install(
+    FILES "${CMAKE_SOURCE_DIR}/release/ios/scripts/startup/ios_splash.py"
+    DESTINATION "${TARGETDIR_VER}/scripts/startup"
   )
   if(APPLE_TARGET_DEVICE STREQUAL "ios-simulator")
     set(_ios_asset_platform "iphonesimulator")

@@ -46,6 +46,7 @@ class Case:
 CASES = (
     Case("first-launch-iphone", "simulator_first_launch.py"),
     Case("first-launch-ipad", "simulator_first_launch.py", ("--ipad",)),
+    Case("quick-setup", "simulator_quick_setup.py"),
     Case("window-lifecycle-iphone", "simulator_window_lifecycle.py", device=IPHONE, output=False),
     Case("window-lifecycle-ipad", "simulator_window_lifecycle.py", device=IPAD, output=False),
     Case("command-keymaps", "simulator_command_keymaps.py", device=IPAD, output=False),

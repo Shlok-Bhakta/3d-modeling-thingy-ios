@@ -6,15 +6,29 @@
 #include "BKE_blendfile.hh"
 #include "BKE_context.hh"
 #include "BKE_global.hh"
+#include "BKE_main.hh"
+#include "BKE_preferences.h"
 #include "BLI_fileops.hh"
+#include "BLI_listbase.hh"
 #include "BLI_path_utils.hh"
 #include "BLI_string.hh"
+#include "BLI_timer.hh"
 #include "BLI_utildefines.hh"
 #include "BPY_extern_run.hh"
+#include "DNA_screen_types.h"
 #include "DNA_userdef_types.h"
+#include "DNA_windowmanager_types.h"
+#include "WM_api.hh"
 
+#include "UI_interface.hh"
+
+#include <algorithm>
+#include <cstdint>
 #include <optional>
 #include <string>
+
+/* `GHOST_IOSTouchMode.hh`, which is private to GHOST. */
+void GHOST_IOSTouchMode_setDuringSetup(bool during_setup);
 
 namespace blender {
 
@@ -65,6 +79,20 @@ static void wm_init_ios_trackpad_scroll_direction()
  * existing `BLENDER_CUSTOM_SPLASH` override at the app's own image, installed by
  * `creator_ios.cmake`. The splash opens after this runs. An explicit override still wins.
  */
+static bool wm_ios_splash_needs_compact_image()
+{
+  const wmWindowManager *wm = static_cast<const wmWindowManager *>(G_MAIN->wm.first());
+  const wmWindow *win = wm ? static_cast<const wmWindow *>(wm->windows.first()) : nullptr;
+  if (win == nullptr) {
+    return false;
+  }
+  /* `wm_block_splash_create` sizes the image by its width. Quick Setup needs up to 13 rows more. */
+  const int2 window_size = WM_window_native_pixel_size(win);
+  const float width = std::min(ui::style_get_dpi()->widget.points * 45 * UI_SCALE_FAC,
+                               window_size.x * 0.7f);
+  return width * 0.36f + UI_UNIT_Y * 13 > window_size.y;
+}
+
 static void wm_init_ios_splash_image()
 {
   const std::optional<std::string> datafiles = BKE_appdir_folder_id(BLENDER_DATAFILES, "ios");
@@ -72,10 +100,61 @@ static void wm_init_ios_splash_image()
     return;
   }
   char splash[FILE_MAX];
-  BLI_path_join(splash, sizeof(splash), datafiles->c_str(), "splash.png");
+  /* The full image pushes Quick Setup's Continue button off the shortest iPhone screens. */
+  BLI_path_join(splash,
+                sizeof(splash),
+                datafiles->c_str(),
+                wm_ios_splash_needs_compact_image() ? "splash_compact.png" : "splash.png");
   if (BLI_exists(splash)) {
     BLI_setenv_if_new("BLENDER_CUSTOM_SPLASH", splash);
   }
+}
+
+static bool wm_ios_popup_is_open(const wmWindowManager *wm)
+{
+  for (const wmWindow &win : wm->windows) {
+    const bScreen *screen = WM_window_get_active_screen(&win);
+    for (const ARegion &region : screen->regionbase) {
+      if (region.regiontype == RGN_TYPE_TEMPORARY) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+static double wm_ios_setup_touch_poll(uintptr_t /*uuid*/, void * /*user_data*/)
+{
+  /* Continue saves the preferences and keeps the splash open, a tap outside only closes it. */
+  const wmWindowManager *wm = static_cast<const wmWindowManager *>(G_MAIN->wm.first());
+  if (wm && !bke::preferences::exists() && wm_ios_popup_is_open(wm)) {
+    return 0.1;
+  }
+  GHOST_IOSTouchMode_setDuringSetup(false);
+  return -1.0;
+}
+
+/**
+ * In cursor mode a tap clicks at the cursor, so a new user's tap on Quick Setup's buttons,
+ * including the one that turns the cursor off, would miss. Let fingers act directly while it is
+ * open. `ios_splash.py` draws the choice.
+ */
+static void wm_init_ios_setup_touch()
+{
+  /* The same conditions as `wm_init_splash_show_on_startup_check` and the splash's Quick Setup.
+   * Factory startup is for tests, which rely on the stored choice. */
+  if (G.background || (G.f & G_FLAG_USERPREF_NO_SAVE_ON_EXIT) ||
+      (U.uiflag & USER_SPLASH_DISABLE) || bke::preferences::exists())
+  {
+    return;
+  }
+  GHOST_IOSTouchMode_setDuringSetup(true);
+  BLI_timer_register(reinterpret_cast<uintptr_t>(wm_ios_setup_touch_poll),
+                     wm_ios_setup_touch_poll,
+                     nullptr,
+                     nullptr,
+                     1.0,
+                     true);
 }
 
 static void wm_init_ios_cycles_smoke(bContext *C)
@@ -177,6 +256,7 @@ void wm_init_ios_after_homefile(bContext *C)
 {
   wm_init_ios_trackpad_scroll_direction();
   wm_init_ios_splash_image();
+  wm_init_ios_setup_touch();
   wm_init_ios_cycles_smoke(C);
 }
 
