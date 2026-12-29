@@ -667,6 +667,8 @@ def check_default_folder(session: Session) -> dict:
     documents = session.container / "Documents"
     steps, problems = {}, []
     session.launch()
+    # Blender starts next to the last project it used, which an earlier check can leave behind.
+    session.command('bpy.ops.wm.clear_recent_files(remove="ALL")\n')
     mode = session.container.stat().st_mode
     # iOS does not let an app write to the top of its own container. The simulator does.
     session.container.chmod(0o555)
