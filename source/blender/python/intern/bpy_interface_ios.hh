@@ -4,13 +4,48 @@
 
 #pragma once
 
+/* `GHOST_IOSTouchMode.hh`, which is private to GHOST. */
+bool GHOST_IOSTouchMode_enabled();
+void GHOST_IOSTouchMode_setEnabled(bool enabled);
+
 namespace blender {
+
+/** `_ios_touch_mode`: the stored finger control choice, for `ios_splash.py`. */
+inline PyObject *BPY_ios_touch_mode_module_init()
+{
+  static PyMethodDef methods[] = {
+      {"enabled",
+       [](PyObject * /*self*/, PyObject * /*args*/) -> PyObject * {
+         return PyBool_FromLong(GHOST_IOSTouchMode_enabled());
+       },
+       METH_NOARGS,
+       "True when fingers act where they land, false when they move the cursor."},
+      {"set_enabled",
+       [](PyObject * /*self*/, PyObject *arg) -> PyObject * {
+         const int enabled = PyObject_IsTrue(arg);
+         if (enabled == -1) {
+           return nullptr;
+         }
+         GHOST_IOSTouchMode_setEnabled(enabled != 0);
+         Py_RETURN_NONE;
+       },
+       METH_O,
+       "Store the choice and apply it to every window."},
+      {nullptr, nullptr, 0, nullptr},
+  };
+  static PyModuleDef module = {
+      PyModuleDef_HEAD_INIT, "_ios_touch_mode", nullptr, 0, methods, nullptr, nullptr, nullptr,
+      nullptr};
+  return PyModule_Create(&module);
+}
 
 inline void BPY_platform_configure(PyConfig &config)
 {
   /* iOS app bundles are immutable and no terminal owns the standard streams. */
   config.write_bytecode = 0;
   config.buffered_stdio = 0;
+
+  PyImport_AppendInittab("_ios_touch_mode", BPY_ios_touch_mode_module_init);
 }
 
 inline PyStatus BPY_platform_configure_executable(PyConfig &config)

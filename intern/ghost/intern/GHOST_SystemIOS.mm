@@ -690,6 +690,12 @@ bool GHOST_SystemIOS::processEvents(bool /*waitForEvent*/)
   /* UIKit dispatches input on the application thread before Blender polls the
    * GHOST queue. Consume the edge-triggered flag instead of reporting a fake
    * event every frame, which otherwise keeps idle devices needlessly busy. */
+  if (event_hold_.nextPass([this](std::unique_ptr<const GHOST_IEvent> event) {
+        GHOST_System::pushEvent(std::move(event));
+      }))
+  {
+    notifyExternalEventProcessed();
+  }
   const bool processed = outside_loop_event_processed_;
   outside_loop_event_processed_ = false;
   return processed;
@@ -726,7 +732,24 @@ void GHOST_SystemIOS::notifyExternalEventProcessed()
 GHOST_TSuccess GHOST_SystemIOS::pushEvent(std::unique_ptr<const GHOST_IEvent> event)
 {
   notifyExternalEventProcessed();
+  if (event_hold_.holding()) {
+    event_hold_.add(std::move(event));
+    return GHOST_kSuccess;
+  }
   return GHOST_System::pushEvent(std::move(event));
+}
+
+void GHOST_SystemIOS::pointerJumped()
+{
+  event_hold_.jumped();
+}
+
+GHOST_TSuccess GHOST_SystemIOS::disposeWindow(GHOST_IWindow *window)
+{
+  event_hold_.removeIf([window](const std::unique_ptr<const GHOST_IEvent> &event) {
+    return event->getWindow() == window;
+  });
+  return GHOST_System::disposeWindow(window);
 }
 
 void GHOST_SystemIOS::updateModifierState(const GHOST_TModifierKey modifier, const bool down)

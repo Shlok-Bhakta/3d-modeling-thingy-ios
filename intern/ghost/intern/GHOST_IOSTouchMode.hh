@@ -16,6 +16,21 @@ bool GHOST_IOSTouchMode_enabled();
 void GHOST_IOSTouchMode_setEnabled(bool enabled);
 
 /**
+ * Quick Setup asks for the choice, so nobody knows about the cursor yet. Fingers act where they
+ * land until it closes, without changing the stored choice.
+ */
+void GHOST_IOSTouchMode_setDuringSetup(bool during_setup);
+
+/** Whether fingers act where they land right now. */
+bool GHOST_IOSTouchMode_active();
+
+#ifdef __OBJC__
+@class NSString;
+/** Posted on the main thread when either of the above changes. */
+extern NSString *const GHOST_IOSTouchModeChanged;
+#endif
+
+/**
  * A second tap never lands on the same pixel, and Blender only accepts a double-click that barely
  * moved. Reuse the first tap's position when the second one is close enough in time and distance.
  * Keep the distance well below the height of a button, so quick taps on two of them stay separate.

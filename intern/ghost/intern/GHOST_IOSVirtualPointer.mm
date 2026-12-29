@@ -51,7 +51,7 @@ class GHOST_IOSVirtualPointer::Impl {
  public:
   explicit Impl(GHOST_SystemIOS *system) : system_(system)
   {
-    state_.setTouchMode(GHOST_IOSTouchMode_enabled());
+    state_.setTouchMode(GHOST_IOSTouchMode_active());
     mice_ = [[NSMutableSet alloc] init];
     const std::weak_ptr<int> lifetime = callback_lifetime_;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
@@ -90,6 +90,14 @@ class GHOST_IOSVirtualPointer::Impl {
             updateCursorLayer();
           }
         }] retain];
+    touch_mode_observer_ = [[center
+        addObserverForName:GHOST_IOSTouchModeChanged object:nil
+        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
+          if (!lifetime.expired()) {
+            state_.setTouchMode(GHOST_IOSTouchMode_active());
+            updateCursorLayer();
+          }
+        }] retain];
     for (GCMouse *mouse in GCMouse.mice) {
       connectMouse(mouse);
     }
@@ -99,7 +107,8 @@ class GHOST_IOSVirtualPointer::Impl {
   {
     callback_lifetime_.reset();
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    for (id observer in @[mouse_connect_observer_, mouse_disconnect_observer_, pointer_lock_observer_]) {
+    for (id observer in @[mouse_connect_observer_, mouse_disconnect_observer_, pointer_lock_observer_,
+                          touch_mode_observer_]) {
       [center removeObserver:observer];
       [observer release];
     }
@@ -453,6 +462,7 @@ class GHOST_IOSVirtualPointer::Impl {
   id mouse_connect_observer_ = nil;
   id mouse_disconnect_observer_ = nil;
   id pointer_lock_observer_ = nil;
+  id touch_mode_observer_ = nil;
   std::shared_ptr<int> callback_lifetime_ = std::make_shared<int>(0);
 };
 
@@ -512,8 +522,13 @@ void GHOST_IOSVirtualPointer::moveAbsolute(const double x,
                                            const GHOST_IOSPointerSource source,
                                            const GHOST_TabletData &tablet)
 {
+  const bool jump = source == GHOST_IOSPointerSource::Finger && impl_->state_.touchMode() &&
+                    (x != impl_->state_.x() || y != impl_->state_.y());
   impl_->state_.moveAbsolute(x, y, source);
   impl_->sendCursorEvent(tablet);
+  if (jump) {
+    impl_->system_->pointerJumped();
+  }
 }
 
 void GHOST_IOSVirtualPointer::warp(const double x, const double y)
@@ -525,12 +540,6 @@ void GHOST_IOSVirtualPointer::warp(const double x, const double y)
 void GHOST_IOSVirtualPointer::setSource(const GHOST_IOSPointerSource source)
 {
   impl_->state_.setSource(source);
-  impl_->updateCursorLayer();
-}
-
-void GHOST_IOSVirtualPointer::setTouchMode(const bool enabled)
-{
-  impl_->state_.setTouchMode(enabled);
   impl_->updateCursorLayer();
 }
 

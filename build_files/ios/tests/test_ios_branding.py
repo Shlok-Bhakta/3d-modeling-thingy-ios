@@ -32,13 +32,21 @@ def png_size(path: Path) -> tuple[int, int]:
 
 
 class SplashTests(unittest.TestCase):
-    def test_app_splash_is_a_real_image_the_size_of_blenders(self) -> None:
+    def test_app_splash_is_a_real_image_short_enough_for_a_phone(self) -> None:
         splash = IOS_RELEASE / "splash.png"
-        self.assertEqual(png_size(splash), (1000, 500))
+        self.assertEqual(png_size(splash), (1000, 360))
         self.assertNotEqual(splash.read_bytes(),
                             (REPOSITORY / "release" / "datafiles" / "splash.png").read_bytes())
         self.assertIn("release/ios/splash.png -filter",
                       (REPOSITORY / ".gitattributes").read_text())
+
+    def test_short_screens_get_a_banner_that_is_a_real_image(self) -> None:
+        self.assertEqual(png_size(IOS_RELEASE / "splash_compact.png"), (1000, 110))
+        self.assertIn("release/ios/splash_compact.png -filter",
+                      (REPOSITORY / ".gitattributes").read_text())
+        self.assertIn('"${CMAKE_SOURCE_DIR}/release/ios/splash_compact.png"',
+                      (IOS_CMAKE / "creator_ios.cmake").read_text())
+        self.assertIn('"splash_compact.png"', WM_PLATFORM.read_text())
 
     def test_splash_is_installed_and_loaded_through_the_custom_splash_override(self) -> None:
         creator = (IOS_CMAKE / "creator_ios.cmake").read_text()

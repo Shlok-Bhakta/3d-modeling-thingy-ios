@@ -15,8 +15,9 @@ instead of `Tab`, `G`, `Shift A`, `N`, and the rest.
 
 ### Why doesn't tapping a button press it?
 
-The app starts with a cursor, like a trackpad. Drag one finger to move the
-cursor onto the button, then tap anywhere.
+You're using the cursor, which works like a trackpad. Drag one finger to move it
+onto the button, then tap anywhere. It's the default unless you picked **Touch** in
+Quick Setup.
 
 To tap things directly, tap the wrench button in a corner of the screen, then tap
 **Cursor** so it changes to **Touch**. See [touch mode](/3d-modeling-thingy-ios/controls/touch/#touch-mode).
