@@ -188,6 +188,21 @@ if(WITH_APPLE_CROSSPLATFORM)
   if(WITH_USD)
     set(USD_ROOT_DIR "${LIBDIR}/usd")
     find_package(USD REQUIRED)
+    add_library(bf_deps_ios_usd INTERFACE)
+    # USD registers its types, plugins and file formats from static constructors
+    # that nothing references. The linker leaves those objects out of a static
+    # archive, and then the first USD call aborts the app. ImageIO reads textures
+    # for the Hio plugin this brings in.
+    target_link_libraries(bf_deps_ios_usd INTERFACE
+      "-Wl,-force_load,${USD_LIBRARY}" ${USD_LIBRARY} "-framework ImageIO"
+    )
+    # Must match the flag USD is built with (`ios_platform.cmake`). Apple's arm64
+    # ABI marks the type info of default-visibility types with an extra bit, so with
+    # mixed flags USD does not recognize its own value types and imports nothing.
+    target_compile_options(bf_deps_ios_usd INTERFACE
+      $<$<COMPILE_LANGUAGE:CXX>:-fvisibility=hidden>
+    )
+    set(USD_LIBRARIES bf_deps_ios_usd)
   endif()
 
   if(WITH_CODEC_FFMPEG)

@@ -842,3 +842,29 @@ or `ü`; macOS drops those, which would leave Russian without letter shortcuts.
 
 Text entry is unchanged and still uses `characters`. Entering a digit during a
 transform on a French number row therefore still needs Shift.
+
+## ADR-0040: Link all of USD, with its own symbol visibility
+
+- Status: accepted; simulator acceptance passes, a physical device is pending
+- Date: 2026-12-30
+
+Issue #93: importing a `.usdz` file crashed the app. Every USD import and export
+did, because USD is a static library here and a shared one on desktop. Three
+things that a shared library gives for free were missing:
+
+- USD registers its types, plugins and file formats from static constructors.
+  Nothing references them, so the linker left them out and the first USD call
+  aborted. `platform_ios.cmake` now links the archive with `-force_load`. The
+  executable grows by about 26 MB.
+- USD looks for its `plugInfo.json` files in `usd` next to the library, which is
+  the executable in a static build. `creator_ios.cmake` installs them in
+  `Blender.app/usd` instead of Blender's `datafiles`.
+- Our dependencies are built with `-fvisibility=hidden` and Blender is not. On
+  arm64, Apple's ABI sets an extra bit in the type info of default-visibility
+  types, and the compiler bakes that bit into `typeid` comparisons. With mixed
+  flags USD rejected its own values, so files were written and read as empty.
+  Code that uses USD now gets USD's flag from the `bf_deps_ios_usd` target.
+
+`simulator_interchange.py --check usd` exports a textured plane in all three
+formats and imports each one back. It also imports the `.usdz` file through the
+file browser, which runs the import on a job thread as a person's import does.
