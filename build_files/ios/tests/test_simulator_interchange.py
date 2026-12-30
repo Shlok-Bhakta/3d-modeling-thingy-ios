@@ -6,6 +6,8 @@ from pathlib import Path
 import ast
 import copy
 import importlib.util
+import os
+import subprocess
 import sys
 import unittest
 
@@ -59,6 +61,18 @@ def passing_otio_report() -> dict:
         "expected": strips,
         "export": {"result": ["FINISHED"], "schema": "Timeline.1", "clips": ["Backdrop", "Still"]},
         "import": {"result": ["FINISHED"], "scenes": ["Timeline"], "strips": copy.deepcopy(strips)},
+    }
+
+
+def passing_usd_report() -> dict:
+    imported = {"result": ["FINISHED"], "images": [[16, 16]], "max_error": 0.0,
+                "objects": [{"vertices": 4, "polygons": 1, "dimensions": [2.0, 2.0, 0.0]}]}
+    entry = {"export_result": ["FINISHED"], "magic_ok": True, "import": imported}
+    return {
+        "check": "usd",
+        "errors": [],
+        "formats": {name: copy.deepcopy(entry) for name in ("usda", "usdc", "usdz")},
+        "file_browser": copy.deepcopy(imported),
     }
 
 
@@ -136,6 +150,38 @@ class InterchangeHarnessTests(unittest.TestCase):
         self.assertEqual(len(failures), 2, failures)
         self.assertIn("wrote clips ['Backdrop']", failures[0])
         self.assertIn("imported strip Still", failures[1])
+
+    def test_a_clean_usd_run_passes(self) -> None:
+        self.assertEqual(harness.validate(passing_usd_report(), "Read prefs\n"), [])
+
+    def test_usd_without_usdz_support_fails(self) -> None:
+        report = passing_usd_report()
+        report["formats"]["usdz"] = {"export_result": ["CANCELLED"], "magic_ok": False}
+        del report["file_browser"]
+        self.assertEqual(harness.validate(report, ""), [
+            "usdz export returned ['CANCELLED']",
+            "the exported file is not usdz",
+            "usdz import did not run",
+            "file browser import did not run",
+        ])
+
+    def test_usd_geometry_and_texture_loss_fail(self) -> None:
+        report = passing_usd_report()
+        report["formats"]["usdc"]["import"]["objects"] = []
+        report["formats"]["usda"]["import"]["max_error"] = 0.5
+        report["file_browser"].update(images=[], max_error=None)
+        failures = harness.validate(report, "")
+        self.assertEqual(len(failures), 3, failures)
+        self.assertEqual(failures[0], "usda import pixels differ by 0.500")
+        self.assertIn("usdc import created []", failures[1])
+        self.assertEqual(failures[2], "file browser import did not load the texture: []")
+
+    def test_a_crash_is_noticed_from_the_launched_process(self) -> None:
+        self.assertEqual(harness.launched_pid("org.example.app: 4711\n"), 4711)
+        self.assertFalse(harness.process_exited(os.getpid()))
+        finished = subprocess.Popen([sys.executable, "-c", ""])
+        finished.wait()
+        self.assertTrue(harness.process_exited(finished.pid))
 
     def test_harness_errors_and_tracebacks_fail(self) -> None:
         report = passing_bridges_report()

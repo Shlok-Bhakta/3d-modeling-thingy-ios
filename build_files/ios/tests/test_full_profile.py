@@ -16,6 +16,8 @@ IOS_FEATURES = CONFIG_DIRECTORY / "blender_ios_features.cmake"
 APPLE_PLATFORM = (
     REPOSITORY / "build_files" / "ios" / "cmake" / "platform_ios.cmake"
 )
+IOS_CREATOR = REPOSITORY / "build_files" / "ios" / "cmake" / "creator_ios.cmake"
+CREATOR_CMAKE = REPOSITORY / "source" / "creator" / "CMakeLists.txt"
 USD_RECIPE = REPOSITORY / "build_files" / "ios" / "build_environment" / "cmake" / "usd.cmake"
 USD_NO_GL_PATCH = (
     REPOSITORY
@@ -157,6 +159,13 @@ class FullProfileTests(unittest.TestCase):
         self.assertIn("BLENDER_PLATFORM_USD_HOOK_SOURCE", usd_cmake)
         self.assertIn("intern/usd_hook_stub.cc", APPLE_PLATFORM.read_text())
         self.assertIn("return false;", USD_HOOK_STUB.read_text())
+
+    def test_static_usd_keeps_its_registration_code_and_finds_its_plugins(self) -> None:
+        # Supporting checks for issue #93; `simulator_interchange.py --check usd` runs it.
+        self.assertIn('"-Wl,-force_load,${USD_LIBRARY}" ${USD_LIBRARY}', APPLE_PLATFORM.read_text())
+        self.assertIn('set(BLENDER_PLATFORM_USD_DATADIR "Blender.app")', IOS_CREATOR.read_text())
+        self.assertIn('DESTINATION "${BLENDER_PLATFORM_USD_DATADIR}/usd"',
+                      CREATOR_CMAKE.read_text())
 
     def test_ffmpeg_keeps_ios_media_with_native_apple_acceleration(self) -> None:
         recipe = FFMPEG_RECIPE.read_text()

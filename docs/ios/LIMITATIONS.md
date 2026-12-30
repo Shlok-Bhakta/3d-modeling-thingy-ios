@@ -50,8 +50,11 @@ argument-buffer GPUs. The iOS Simulator's tier-1 Metal device cannot compile
 the roughly 303-resource Cycles bindless pipelines and is intentionally hidden;
 the unsigned iPhoneOS app still needs an owner-signed physical-device Metal
 render before that backend is accepted for daily work. CPU remains the proven
-fallback. Embree, OSL, path guiding, USD, OpenVDB, and optional media services
+fallback. Embree, OSL, path guiding, OpenVDB, and optional media services
 remain separate hardening slices.
+
+USD import and export work for `.usda`, `.usdc` and `.usdz` (ADR-0040). USD is
+built without Python, so add-ons cannot `import pxr` and USD hooks do nothing.
 
 The current GHOST backend supports UIKit/Metal startup, rendering, touch,
 Pencil, mouse/trackpad buttons and motion, hardware-keyboard HID translation,

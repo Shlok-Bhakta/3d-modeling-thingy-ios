@@ -15,6 +15,8 @@ macro(blender_platform_set_resource_directories)
   set(TARGETDIR_VER "Blender.app/Assets/${BLENDER_VERSION}")
   set(TARGETDIR_LIB "Blender.app/Assets/lib")
   set(TARGETDIR_TEXT "Blender.app/Assets/text")
+  # A static USD looks for its plugins in `usd` next to the executable.
+  set(BLENDER_PLATFORM_USD_DATADIR "Blender.app")
 endmacro()
 
 macro(blender_platform_install_gltf_bridges addon_directory)

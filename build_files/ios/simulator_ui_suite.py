@@ -65,6 +65,7 @@ CASES = (
     Case("interchange-gltf-bridges", "simulator_interchange.py", ("--check", "gltf-bridges")),
     Case("interchange-ktx", "simulator_interchange.py", ("--check", "ktx")),
     Case("interchange-otio", "simulator_interchange.py", ("--check", "otio")),
+    Case("interchange-usd", "simulator_interchange.py", ("--check", "usd")),
     Case("extensions", "simulator_extensions.py", tags=frozenset({"network"})),
     Case("memory-soak", "simulator_memory_soak.py", device=IPAD, output=False,
          tags=frozenset({"slow"})),

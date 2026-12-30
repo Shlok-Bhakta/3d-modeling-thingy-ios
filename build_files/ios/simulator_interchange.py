@@ -13,13 +13,18 @@ ktx: export a textured plane to glTF with KTX2 (BasisU) textures through the
      KTX bridge, then import it again and compare the decoded pixels.
 otio: export a VSE timeline with a color and an image strip to OpenTimelineIO,
       then import it again and compare the strips.
+usd: export a textured plane to .usda, .usdc and .usdz, then import each file again
+     and compare the geometry and pixels. The .usdz file is also imported through the
+     file browser, which runs the import as a background job (issue #93).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import plistlib
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -33,9 +38,13 @@ MESH_CODECS = {
 }
 # BasisU is lossy. Pure quadrant colors come back well inside this per-channel error.
 MAX_PIXEL_ERROR = 0.2
+# USD copies the source PNG, so its pixels only go through 8-bit rounding.
+MAX_USD_PIXEL_ERROR = 0.02
+# How each USD file starts, so a wrong writer cannot pass by round-tripping its own output.
+USD_MAGIC = {"usda": "#usda 1.0", "usdc": "PXR-USDC", "usdz": "PK\x03\x04"}
 
 COMMON_EXPR = '''\
-import bpy, json, os, traceback
+import bpy, json, os, time, traceback
 
 _report = {"check": CHECK, "errors": []}
 _work = os.path.join(os.path.expanduser("~/tmp"), CHECK + "-roundtrip")
@@ -114,11 +123,10 @@ def _run():
         entry["imported_triangles"] = _triangles(imported)
 '''
 
-KTX_EXPR = '''\
+TEXTURED_PLANE_EXPR = '''\
 SIZE = 16
 COLORS = ((1.0, 0.0, 0.0, 1.0), (0.0, 1.0, 0.0, 1.0), (0.0, 0.0, 1.0, 1.0), (1.0, 1.0, 1.0, 1.0))
 SAMPLES = ((4, 4), (12, 4), (4, 12), (12, 12))
-KTX2_MAGIC = bytes((0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A))
 
 
 def _pixel(pixels, x, y):
@@ -127,7 +135,7 @@ def _pixel(pixels, x, y):
 
 
 def _source_image():
-    image = bpy.data.images.new("ktx_source", SIZE, SIZE, alpha=True)
+    image = bpy.data.images.new("quad_source", SIZE, SIZE, alpha=True)
     pixels = []
     for y in range(SIZE):
         for x in range(SIZE):
@@ -140,20 +148,43 @@ def _source_image():
 
 
 def _textured_plane(image):
-    material = bpy.data.materials.new("ktx_material")
+    material = bpy.data.materials.new("quad_material")
     tree = material.node_tree
     texture = tree.nodes.new("ShaderNodeTexImage")
     texture.image = image
     shader = next(node for node in tree.nodes if node.type == "BSDF_PRINCIPLED")
     tree.links.new(texture.outputs["Color"], shader.inputs["Base Color"])
-    mesh = bpy.data.meshes.new("ktx_plane")
+    mesh = bpy.data.meshes.new("quad_plane")
     mesh.from_pydata([(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)], [], [(0, 1, 2, 3)])
     uv_layer = mesh.uv_layers.new()
     for loop, uv in zip(uv_layer.data, ((0, 0), (1, 0), (1, 1), (0, 1))):
         loop.uv = uv
     mesh.materials.append(material)
-    plane = bpy.data.objects.new("ktx_plane", mesh)
+    plane = bpy.data.objects.new("quad_plane", mesh)
     bpy.context.scene.collection.objects.link(plane)
+    return plane
+
+
+def _material_images(before):
+    images = []
+    for name in bpy.data.objects.keys():
+        obj = bpy.data.objects[name]
+        if name in before or obj.type != "MESH":
+            continue
+        for material in obj.data.materials:
+            images += [node.image for node in material.node_tree.nodes
+                       if node.type == "TEX_IMAGE" and node.image]
+    return images
+
+
+def _max_error(image, source):
+    pixels = list(image.pixels)
+    return max(abs(a - b) for x, y in SAMPLES
+               for a, b in zip(_pixel(pixels, x, y), _pixel(source, x, y)))
+'''
+
+KTX_EXPR = '''\
+KTX2_MAGIC = bytes((0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A))
 
 
 def _run():
@@ -185,23 +216,13 @@ def _run():
         result = bpy.ops.import_scene.gltf(filepath=gltf_path, import_ktx_texture=True)
     # The importer renames images after the glTF image. A KTX2 texture it decoded is a packed
     # image; one it failed to read is a placeholder pointing at the .ktx2 file.
-    imported = []
-    for name in bpy.data.objects.keys():
-        obj = bpy.data.objects[name]
-        if name in before or obj.type != "MESH":
-            continue
-        for material in obj.data.materials:
-            imported += [node.image for node in material.node_tree.nodes
-                         if node.type == "TEX_IMAGE" and node.image and node.image.packed_file]
+    imported = [image for image in _material_images(before) if image.packed_file]
     entry = {"result": sorted(result), "images": [], "max_error": None}
     _report["import"] = entry
     for decoded in imported:
         entry["images"].append({"name": decoded.name, "size": list(decoded.size)})
     if imported and tuple(imported[0].size) == (SIZE, SIZE):
-        pixels = list(imported[0].pixels)
-        entry["max_error"] = max(
-            abs(a - b) for x, y in SAMPLES
-            for a, b in zip(_pixel(pixels, x, y), _pixel(source, x, y)))
+        entry["max_error"] = _max_error(imported[0], source)
 '''
 
 OTIO_EXPR = '''\
@@ -282,12 +303,105 @@ def _run():
     }
 '''
 
+USD_EXPR = '''\
+JOB_TIMEOUT = 60.0
+
+
+def _file_browser():
+    for window in bpy.context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type == "FILE_BROWSER" and area.spaces.active.params:
+                return window, area
+    return None
+
+
+def _describe(before, result, source):
+    entry = {"result": sorted(result), "objects": [], "images": [], "max_error": None}
+    for name in bpy.data.objects.keys():
+        obj = bpy.data.objects[name]
+        if name not in before and obj.type == "MESH":
+            entry["objects"].append({"vertices": len(obj.data.vertices),
+                                     "polygons": len(obj.data.polygons),
+                                     "dimensions": [round(size, 3) for size in obj.dimensions]})
+    images = _material_images(before)
+    entry["images"] = [list(image.size) for image in images]
+    if images and tuple(images[0].size) == (SIZE, SIZE):
+        entry["max_error"] = _max_error(images[0], source)
+    return entry
+
+
+def _import_from_file_browser(path):
+    # The steps a person takes: open the importer, pick the file, press Import USD.
+    # This is a generator, so Blender's main loop runs between the steps.
+    before = set(bpy.data.objects.keys())
+    linked = len(bpy.context.view_layer.objects)
+    with _window_override():
+        bpy.ops.wm.usd_import("INVOKE_DEFAULT")
+    deadline = time.monotonic() + JOB_TIMEOUT
+    while _file_browser() is None:
+        if time.monotonic() > deadline:
+            raise RuntimeError("the file browser did not open")
+        yield
+    window, area = _file_browser()
+    params = area.spaces.active.params
+    params.directory = os.path.dirname(path).encode()
+    params.filename = os.path.basename(path)
+    yield
+    window, area = _file_browser()
+    region = next(region for region in area.regions if region.type == "WINDOW")
+    with bpy.context.temp_override(window=window, area=area, region=region):
+        result = bpy.ops.file.execute()
+    # The job links the new objects to the view layer last, on the main thread.
+    while len(bpy.context.view_layer.objects) <= linked:
+        if time.monotonic() > deadline:
+            raise RuntimeError("the import job did not add any objects")
+        yield
+    yield
+    return before, result
+
+
+def _run():
+    image, source = _source_image()
+    plane = _textured_plane(image)
+    bpy.context.view_layer.update()
+    _report["formats"] = {}
+    for extension in USD_MAGIC:
+        entry = {}
+        _report["formats"][extension] = entry
+        path = os.path.join(_work, "quad." + extension)
+        for obj in bpy.context.scene.objects:
+            obj.select_set(obj == plane)
+        with _window_override():
+            entry["export_result"] = sorted(bpy.ops.wm.usd_export(
+                filepath=path, selected_objects_only=True))
+        magic = USD_MAGIC[extension].encode("latin-1")
+        with open(path, "rb") as handle:
+            entry["magic_ok"] = handle.read(len(magic)) == magic
+        before = set(bpy.data.objects.keys())
+        with _window_override():
+            result = bpy.ops.wm.usd_import(filepath=path)
+        entry["import"] = _describe(before, result, source)
+        yield
+    before, result = yield from _import_from_file_browser(os.path.join(_work, "quad.usdz"))
+    _report["file_browser"] = _describe(before, result, source)
+'''
+
 RUNNER_EXPR = '''\
 
 
+_steps = None
+
+
 def _tick():
+    # A check that has to wait for Blender's main loop is a generator that yields.
+    global _steps
     try:
-        _run()
+        if _steps is None:
+            _steps = _run() or iter(())
+        next(_steps)
+        return 0.25
+    except StopIteration:
+        pass
     except Exception:
         _report["errors"].append(traceback.format_exc())
     _write()
@@ -299,8 +413,9 @@ bpy.app.timers.register(_tick, first_interval=3.0)
 
 CHECKS = {
     "gltf-bridges": f"MESH_CODECS = {MESH_CODECS!r}\n" + GLTF_BRIDGES_EXPR,
-    "ktx": KTX_EXPR,
+    "ktx": TEXTURED_PLANE_EXPR + KTX_EXPR,
     "otio": OTIO_EXPR,
+    "usd": f"USD_MAGIC = {USD_MAGIC!r}\n" + TEXTURED_PLANE_EXPR + USD_EXPR,
 }
 
 
@@ -389,10 +504,42 @@ def validate_otio(report: dict) -> list[str]:
     return failures
 
 
+def validate_usd_import(label: str, entry: dict | None) -> list[str]:
+    if entry is None:
+        return [f"{label} did not run"]
+    failures = []
+    if entry.get("result") != ["FINISHED"]:
+        failures.append(f"{label} returned {entry.get('result')}")
+    expected = [{"vertices": 4, "polygons": 1, "dimensions": [2.0, 2.0, 0.0]}]
+    if entry.get("objects") != expected:
+        failures.append(f"{label} created {entry.get('objects')}, expected {expected}")
+    if entry.get("max_error") is None:
+        failures.append(f"{label} did not load the texture: {entry.get('images')}")
+    elif entry["max_error"] > MAX_USD_PIXEL_ERROR:
+        failures.append(f"{label} pixels differ by {entry['max_error']:.3f}")
+    return failures
+
+
+def validate_usd(report: dict) -> list[str]:
+    failures = []
+    for extension in USD_MAGIC:
+        entry = report.get("formats", {}).get(extension)
+        if entry is None:
+            failures.append(f"{extension} export did not run")
+            continue
+        if entry.get("export_result") != ["FINISHED"]:
+            failures.append(f"{extension} export returned {entry.get('export_result')}")
+        if not entry.get("magic_ok"):
+            failures.append(f"the exported file is not {extension}")
+        failures += validate_usd_import(f"{extension} import", entry.get("import"))
+    return failures + validate_usd_import("file browser import", report.get("file_browser"))
+
+
 VALIDATORS = {
     "gltf-bridges": validate_gltf_bridges,
     "ktx": validate_ktx,
     "otio": validate_otio,
+    "usd": validate_usd,
 }
 
 
@@ -414,6 +561,19 @@ def bundle_identifier(app: Path) -> str:
         return plistlib.load(handle)["CFBundleIdentifier"]
 
 
+def process_exited(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+def launched_pid(launch_output: str) -> int:
+    """`simctl launch` prints `<bundle id>: <pid>`."""
+    return int(launch_output.strip().rsplit(":", 1)[1])
+
+
 def exercise(app: Path, udid: str, check: str, output: Path) -> None:
     bundle_id = bundle_identifier(app)
     run("xcrun", "simctl", "terminate", udid, bundle_id, check=False)
@@ -432,9 +592,16 @@ def exercise(app: Path, udid: str, check: str, output: Path) -> None:
     (output / "launch.txt").write_text(launch.stdout + launch.stderr)
     if launch.returncode:
         raise InterchangeFailure(f"launch failed: {launch.stderr.strip()}")
+    pid = launched_pid(launch.stdout)
     try:
         deadline = time.monotonic() + 300
         while not report_path.exists():
+            if process_exited(pid) and not report_path.exists():
+                crash_log = report_path.with_name("blender.crash.txt")
+                if crash_log.exists():
+                    shutil.copy(crash_log, output / crash_log.name)
+                raise InterchangeFailure(f"the app crashed during the {check} check, "
+                                         f"see {output / crash_log.name}")
             if time.monotonic() > deadline:
                 raise InterchangeFailure(f"timed out waiting for {REPORT_NAME}")
             time.sleep(1.0)
