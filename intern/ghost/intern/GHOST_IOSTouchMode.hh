@@ -15,18 +15,27 @@
 bool GHOST_IOSTouchMode_enabled();
 void GHOST_IOSTouchMode_setEnabled(bool enabled);
 
-/**
- * Quick Setup asks for the choice, so nobody knows about the cursor yet. Fingers act where they
- * land until it closes, without changing the stored choice.
- */
-void GHOST_IOSTouchMode_setDuringSetup(bool during_setup);
+/** Whether there is a button at a place in the window, in pixels from its top left. */
+using GHOST_IOSTouchModeButtonAt = bool (*)(double x, double y);
 
-/** Whether fingers act where they land right now. */
-bool GHOST_IOSTouchMode_active();
+/**
+ * Quick Setup asks for the choice, so new users don't know yet that a tap clicks at the cursor.
+ * Until it closes, a tap on one of its buttons presses that button.
+ * \param button_at: Finds the buttons, or null once Quick Setup has closed.
+ */
+void GHOST_IOSTouchMode_setSetup(GHOST_IOSTouchModeButtonAt button_at);
+bool GHOST_IOSTouchMode_duringSetup();
+
+/**
+ * Whether a tap in cursor mode acts where it lands instead of at the cursor.
+ * \param aimed: The user has moved the cursor since the last tap that did. Tapping beside the
+ * buttons then clicks at the cursor, the way it works after setup.
+ */
+bool GHOST_IOSTouchMode_tapsDirectly(double x, double y, bool aimed);
 
 #ifdef __OBJC__
 @class NSString;
-/** Posted on the main thread when either of the above changes. */
+/** Posted on the main thread when the stored choice changes. */
 extern NSString *const GHOST_IOSTouchModeChanged;
 #endif
 

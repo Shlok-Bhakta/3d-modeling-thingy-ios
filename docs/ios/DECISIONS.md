@@ -894,8 +894,10 @@ the arrow, whose tip acts, and add an icon beside it. The eyedropper's hot-spot
 is its lowest opaque pixel.
 
 The system pointer turns dark over light content. The finger cursor does the
-same by reading 8 by 8 pixels of the last frame, at most 12 times a second while
-it moves and 4 times a second otherwise. The GPU copies them without blocking.
+same by averaging the 24 points around it in the last frame, at most 12 times a
+second while it moves and 4 times a second otherwise. The GPU copies them
+without blocking. A smaller square turned the cursor dark over a white icon on a
+dark header.
 
 The finger cursor also changed how it moves:
 

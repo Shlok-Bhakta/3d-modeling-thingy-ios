@@ -467,6 +467,11 @@ def exercise(app: Path, device: str, output: Path, case, kind, method, skip_inst
                 configure(warp=[center[0] + 40, center[1]], clear=True)
                 configure(warp=center, clear=True)
                 expect(tool.replace('builtin.', 'tool-'), 'app_shape', shape)
+            # The white ball of the editor menu's icon is small, so it must not turn the cursor dark
+            # on the dark header around it.
+            _, x, y, _, area_height = next(a for a in areas if a[0] == 'VIEW_3D')
+            configure(warp=[x + 58, y + area_height - 22], clear=True)
+            expect('white-icon', 'app_dark', False)
             for name, value, dark in (('light-background', .95, True), ('dark-background', .02, False)):
                 configure(background=value)
                 configure(warp=[center[0] + 260, center[1] + 200], clear=True)

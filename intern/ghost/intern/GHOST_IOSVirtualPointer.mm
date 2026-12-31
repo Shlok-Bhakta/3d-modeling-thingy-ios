@@ -31,7 +31,7 @@ class GHOST_IOSVirtualPointer::Impl {
  public:
   explicit Impl(GHOST_SystemIOS *system) : system_(system)
   {
-    state_.setTouchMode(GHOST_IOSTouchMode_active());
+    state_.setTouchMode(GHOST_IOSTouchMode_enabled());
     state_.setSettings(GHOST_IOSPointerSettings_get());
     mice_ = [[NSMutableSet alloc] init];
     const std::weak_ptr<int> lifetime = callback_lifetime_;
@@ -75,7 +75,7 @@ class GHOST_IOSVirtualPointer::Impl {
         addObserverForName:GHOST_IOSTouchModeChanged object:nil
         queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
           if (!lifetime.expired()) {
-            state_.setTouchMode(GHOST_IOSTouchMode_active());
+            state_.setTouchMode(GHOST_IOSTouchMode_enabled());
             updateCursorLayer();
           }
         }] retain];
@@ -281,6 +281,9 @@ class GHOST_IOSVirtualPointer::Impl {
    * does this itself. Reading pixels back costs a little GPU time, so do it at most once per
    * \a interval, plus once after the last change.
    */
+  /** The cursor's surroundings, so a small white icon on a dark header doesn't make it dark. */
+  static constexpr double backdrop_points = 24.0;
+
   void sampleBackdrop(const double interval)
   {
     if (window_ == nullptr || cursor_view_ == nullptr || !cursor_view_->drawn() ||
@@ -308,11 +311,17 @@ class GHOST_IOSVirtualPointer::Impl {
           }
           GHOST_WindowIOS *sampled_window = window_;
           static_cast<GHOST_ContextIOS *>(window_->getContext())
-              ->samplePresentedLuminance(state_.x(), state_.y(), ^(const float luminance) {
-                if (!lifetime.expired() && window_ == sampled_window && cursor_view_ != nullptr) {
-                  cursor_view_->setBackdrop(luminance);
-                }
-              });
+              ->samplePresentedLuminance(
+                  state_.x(),
+                  state_.y(),
+                  backdrop_points * window_->getWindowScaleFactor(),
+                  ^(const float luminance) {
+                    if (!lifetime.expired() && window_ == sampled_window &&
+                        cursor_view_ != nullptr)
+                    {
+                      cursor_view_->setBackdrop(luminance);
+                    }
+                  });
         });
   }
 
@@ -570,7 +579,7 @@ void GHOST_IOSVirtualPointer::moveAbsolute(const double x,
                                            const GHOST_IOSPointerSource source,
                                            const GHOST_TabletData &tablet)
 {
-  const bool jump = source == GHOST_IOSPointerSource::Finger && impl_->state_.touchMode() &&
+  const bool jump = source == GHOST_IOSPointerSource::Finger &&
                     (x != impl_->state_.x() || y != impl_->state_.y());
   impl_->state_.moveAbsolute(x, y, source);
   impl_->sendCursorEvent(tablet);

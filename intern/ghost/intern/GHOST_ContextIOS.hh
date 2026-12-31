@@ -137,11 +137,14 @@ class GHOST_ContextIOS : public GHOST_Context {
   void metalSwapBuffers();
 
   /**
-   * Read the average brightness (0 to 1) of a few pixels of the frame on screen, without waiting
-   * for the GPU. \a x and \a y are pixels from the top left. \a callback runs on the main thread,
-   * or not at all if there is no frame yet.
+   * Read the average brightness (0 to 1) of a square of the frame on screen, without waiting for
+   * the GPU. \a x, \a y and \a square_size are pixels, and the center is measured from the top
+   * left. \a callback runs on the main thread, or not at all if there is no frame yet.
    */
-  void samplePresentedLuminance(double x, double y, void (^callback)(float luminance));
+  void samplePresentedLuminance(double x,
+                                double y,
+                                double square_size,
+                                void (^callback)(float luminance));
 
   /** Begin one presentation opportunity owned by an MTKView delegate callback. */
   void beginFrame();

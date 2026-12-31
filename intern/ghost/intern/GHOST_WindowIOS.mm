@@ -452,6 +452,8 @@ typedef struct UserInputEvent {
   GHOSTUIHoverGestureRecognizer *hover_gesture_recognizer;
   bool two_finger_hold_active;
   bool touch_drag_active;
+  /** A finger has moved the cursor since the last tap that acted where it landed. */
+  bool cursor_aimed;
   GHOST_IOSTouchTap touch_tap;
   UIPencilInteraction *pencil_interaction;
   UIScreenEdgePanGestureRecognizer *edge_swipe_left;
@@ -730,6 +732,7 @@ static bool modifierForKey(const GHOST_TKey key, GHOST_TModifierKey &modifier)
   tablet_data = GHOST_TABLET_DATA_NONE;
   two_finger_hold_active = false;
   touch_drag_active = false;
+  cursor_aimed = false;
   toolbar_enabled = true;
   toolbar = nil;
   close_window_button = nil;
@@ -1507,8 +1510,10 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
        shouldReceiveTouch:(UITouch *)touch
 {
-  /* In touch mode one finger drags on its own, and two quick taps are a double-click. */
-  if (virtual_pointer != nullptr && virtual_pointer->touchMode() &&
+  /* In touch mode one finger drags on its own, and two quick taps are a double-click. During setup
+   * they can be taps on two buttons. */
+  if (virtual_pointer != nullptr &&
+      (virtual_pointer->touchMode() || GHOST_IOSTouchMode_duringSetup()) &&
       touch.type == UITouchTypeDirect &&
       (gestureRecognizer == double_tap_drag_gesture_recognizer ||
        gestureRecognizer == triple_tap_gesture_recognizer))
@@ -1725,9 +1730,9 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
   }
 
   const UITouchType touch_type = [sender getTouchType];
+  const CGPoint point = [sender getScaledTouchPoint:window];
   GHOST_TabletData click_tablet = GHOST_TABLET_DATA_NONE;
   if (touch_type == UITouchTypePencil || touch_type == UITouchTypeIndirectPointer) {
-    const CGPoint point = [sender getScaledTouchPoint:window];
     const GHOST_IOSPointerSource source = touch_type == UITouchTypePencil ?
                                               GHOST_IOSPointerSource::Pencil :
                                               GHOST_IOSPointerSource::Hardware;
@@ -1736,8 +1741,10 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
     }
     virtual_pointer->moveAbsolute(point.x, point.y, source, click_tablet);
   }
-  else if (virtual_pointer->touchMode()) {
-    const CGPoint point = [sender getScaledTouchPoint:window];
+  else if (virtual_pointer->touchMode() ||
+           GHOST_IOSTouchMode_tapsDirectly(point.x, point.y, cursor_aimed))
+  {
+    cursor_aimed = false;
     double x = point.x;
     double y = point.y;
     touch_tap.snap(x, y, [sender getTouchTimestamp], window->getWindowScaleFactor());
@@ -1887,6 +1894,7 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
                            at:[sender getTouchTimestamp]];
       return;
     }
+    cursor_aimed = true;
     virtual_pointer->beginRelativePan(initial_touch_point.x,
                                       initial_touch_point.y,
                                       [sender getInitialTouchTimestamp],

@@ -24,6 +24,7 @@
 
 #include "BLI_array.hh"
 #include "BLI_array_utils_c.hh"
+#include "BLI_build_config.hh"
 #include "BLI_linklist.hh"
 #include "BLI_listbase.hh"
 #include "BLI_math_geom_c.hh"
@@ -12181,7 +12182,10 @@ static int handle_menu_event(bContext *C,
           WM_tooltip_clear(C, win);
         }
 
-        if (ELEM(event->type, LEFTMOUSE, MIDDLEMOUSE, RIGHTMOUSE)) {
+        /* iOS: only Quick Setup's own buttons finish it, stray taps don't. */
+        const bool keep_open = OS_IOS && (block->flag & BLOCK_QUICK_SETUP);
+
+        if (ELEM(event->type, LEFTMOUSE, MIDDLEMOUSE, RIGHTMOUSE) && !keep_open) {
           if (ELEM(event->val, KM_PRESS, KM_DBL_CLICK)) {
             if ((is_parent_menu == false) && (U.uiflag & USER_MENUOPENAUTO) == 0) {
               /* for root menus, allow clicking to close */

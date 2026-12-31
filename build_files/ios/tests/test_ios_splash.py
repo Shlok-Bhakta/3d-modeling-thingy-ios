@@ -125,7 +125,7 @@ class SplashScriptTests(unittest.TestCase):
 
 
 class SetupTouchTests(unittest.TestCase):
-    def test_fingers_act_directly_during_setup_without_changing_the_choice(self):
+    def test_taps_press_buttons_during_setup_and_otherwise_click_at_an_aimed_cursor(self):
         harness = r'''
             #include "GHOST_IOSTouchMode.hh"
             #import <Foundation/Foundation.h>
@@ -140,16 +140,20 @@ class SetupTouchTests(unittest.TestCase):
                 [NSUserDefaults.standardUserDefaults setVolatileDomain:@{}
                                                                forName:NSArgumentDomain];
                 GHOST_IOSTouchMode_setEnabled(false);
-                assert(changes == 1 && !GHOST_IOSTouchMode_active());
-                GHOST_IOSTouchMode_setDuringSetup(true);
-                assert(changes == 2 && GHOST_IOSTouchMode_active());
-                assert(!GHOST_IOSTouchMode_enabled() && "setup must not store a choice");
-                GHOST_IOSTouchMode_setDuringSetup(false);
-                assert(changes == 3 && !GHOST_IOSTouchMode_active());
-                GHOST_IOSTouchMode_setDuringSetup(true);
-                GHOST_IOSTouchMode_setEnabled(true);
-                GHOST_IOSTouchMode_setDuringSetup(false);
-                assert(GHOST_IOSTouchMode_active() && "a picked Touch outlives setup");
+                assert(changes == 1 && !GHOST_IOSTouchMode_enabled());
+                assert(!GHOST_IOSTouchMode_tapsDirectly(5, 5, false) && "no setup");
+
+                GHOST_IOSTouchMode_setSetup([](double x, double) { return x < 10; });
+                assert(GHOST_IOSTouchMode_duringSetup());
+                assert(changes == 1 && !GHOST_IOSTouchMode_enabled() && "the cursor stays visible");
+                assert(GHOST_IOSTouchMode_tapsDirectly(5, 5, false));
+                assert(GHOST_IOSTouchMode_tapsDirectly(5, 5, true) && "buttons always work");
+                assert(GHOST_IOSTouchMode_tapsDirectly(50, 5, false));
+                assert(!GHOST_IOSTouchMode_tapsDirectly(50, 5, true) && "clicks at the cursor");
+
+                GHOST_IOSTouchMode_setSetup(nullptr);
+                assert(!GHOST_IOSTouchMode_duringSetup());
+                assert(!GHOST_IOSTouchMode_tapsDirectly(5, 5, false));
                 [NSUserDefaults.standardUserDefaults removeObjectForKey:@"GHOST_IOSTouchMode"];
               }
             }

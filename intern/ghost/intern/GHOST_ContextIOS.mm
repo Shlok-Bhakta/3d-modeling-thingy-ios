@@ -369,11 +369,12 @@ void GHOST_ContextIOS::metalRegisterPresentCallback(void (*callback)(
 
 void GHOST_ContextIOS::samplePresentedLuminance(const double x,
                                                 const double y,
+                                                const double square_size,
                                                 void (^callback)(float luminance))
 {
-  constexpr NSUInteger size = 8;
+  const NSUInteger size = NSUInteger(std::max(square_size, 1.0));
   /* Some GPUs need this alignment for texture rows in a buffer. */
-  constexpr NSUInteger row_bytes = 256;
+  const NSUInteger row_bytes = (size * 4 * sizeof(__fp16) + 255) / 256 * 256;
   id<MTLTexture> texture = presented_index_ >= 0 ?
                                m_defaultFramebufferMetalTexture[presented_index_].texture :
                                nil;
@@ -381,7 +382,7 @@ void GHOST_ContextIOS::samplePresentedLuminance(const double x,
     return;
   }
   @autoreleasepool {
-    const auto origin = [](const double center, const NSUInteger limit) {
+    const auto origin = [size](const double center, const NSUInteger limit) {
       return NSUInteger(std::clamp(center - size * 0.5, 0.0, double(limit - size)));
     };
     id<MTLBuffer> buffer = [[metal_view_.device newBufferWithLength:row_bytes * size

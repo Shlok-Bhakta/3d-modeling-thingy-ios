@@ -162,13 +162,13 @@ def tap(point: tuple[float, float], wait: float = 0.0) -> list[dict]:
     ]
 
 
-def slide(start: tuple[float, float], delta: tuple[float, float],
-          hold: float = 0.0) -> list[dict]:
+def slide(start: tuple[float, float], delta: tuple[float, float], hold: float = 0.0,
+          screen: tuple[float, float] = SCREEN_POINTS) -> list[dict]:
     """One finger down at `start`, optionally held still, then moved by `delta`.
 
     The finger moves at the speed where the cursor follows it exactly. Slower movement is reduced
     for precision and faster movement goes farther."""
-    distance = math.hypot(delta[0] * SCREEN_POINTS[0], delta[1] * SCREEN_POINTS[1])
+    distance = math.hypot(delta[0] * screen[0], delta[1] * screen[1])
     steps = max(1, math.ceil(distance / (SLIDE_POINTS_PER_SECOND * SLIDE_STEP)))
     events = [{"points": [list(start)], "phase": 1, "wait": 0.0}]
     point = list(start)
@@ -181,9 +181,10 @@ def slide(start: tuple[float, float], delta: tuple[float, float],
     return events
 
 
-def with_pan_slop(delta: tuple[float, float]) -> tuple[float, float]:
+def with_pan_slop(delta: tuple[float, float],
+                  screen: tuple[float, float] = SCREEN_POINTS) -> tuple[float, float]:
     """Lengthen `delta` by the distance a finger moves before iOS reports a pan."""
-    distance = math.hypot(delta[0] * SCREEN_POINTS[0], delta[1] * SCREEN_POINTS[1])
+    distance = math.hypot(delta[0] * screen[0], delta[1] * screen[1])
     factor = 1 + PAN_SLOP_POINTS / distance if distance else 1
     return delta[0] * factor, delta[1] * factor
 
