@@ -367,6 +367,62 @@ void GHOST_ContextIOS::metalRegisterPresentCallback(void (*callback)(
   this->contextPresentCallback = callback;
 }
 
+void GHOST_ContextIOS::samplePresentedLuminance(const double x,
+                                                const double y,
+                                                void (^callback)(float luminance))
+{
+  constexpr NSUInteger size = 8;
+  /* Some GPUs need this alignment for texture rows in a buffer. */
+  constexpr NSUInteger row_bytes = 256;
+  id<MTLTexture> texture = presented_index_ >= 0 ?
+                               m_defaultFramebufferMetalTexture[presented_index_].texture :
+                               nil;
+  if (texture == nil || texture.width < size || texture.height < size) {
+    return;
+  }
+  @autoreleasepool {
+    const auto origin = [](const double center, const NSUInteger limit) {
+      return NSUInteger(std::clamp(center - size * 0.5, 0.0, double(limit - size)));
+    };
+    id<MTLBuffer> buffer = [[metal_view_.device newBufferWithLength:row_bytes * size
+                                                            options:MTLResourceStorageModeShared]
+        autorelease];
+    id<MTLCommandBuffer> command_buffer = [s_shared_metal_command_queue commandBuffer];
+    id<MTLBlitCommandEncoder> encoder = [command_buffer blitCommandEncoder];
+    /* The first row of Blender's framebuffer is the bottom of the window. */
+    [encoder copyFromTexture:texture
+                     sourceSlice:0
+                     sourceLevel:0
+                    sourceOrigin:MTLOriginMake(origin(x, texture.width),
+                                               origin(texture.height - y, texture.height),
+                                               0)
+                      sourceSize:MTLSizeMake(size, size, 1)
+                        toBuffer:buffer
+               destinationOffset:0
+          destinationBytesPerRow:row_bytes
+        destinationBytesPerImage:row_bytes * size];
+    [encoder endEncoding];
+    [command_buffer addCompletedHandler:^(id<MTLCommandBuffer> completed) {
+      if (completed.status != MTLCommandBufferStatusCompleted) {
+        return;
+      }
+      float sum = 0.0f;
+      for (NSUInteger row = 0; row < size; row++) {
+        const __fp16 *pixel = reinterpret_cast<const __fp16 *>(
+            static_cast<const uint8_t *>(buffer.contents) + row * row_bytes);
+        for (NSUInteger column = 0; column < size; column++, pixel += 4) {
+          sum += 0.2126f * pixel[0] + 0.7152f * pixel[1] + 0.0722f * pixel[2];
+        }
+      }
+      const float luminance = std::clamp(sum / float(size * size), 0.0f, 1.0f);
+      dispatch_async(dispatch_get_main_queue(), ^{
+        callback(luminance);
+      });
+    }];
+    [command_buffer commit];
+  }
+}
+
 void GHOST_ContextIOS::beginFrame()
 {
   drawable_presented_in_frame_ = false;
@@ -410,6 +466,7 @@ void GHOST_ContextIOS::metalSwapBuffers()
     GHOST_ASSERT(m_defaultFramebufferMetalTexture[current_swapchain_index].texture != nil,
                  "iOS: Default Framebuffer Metal Texture is nil");
     drawable_presented_in_frame_ = true;
+    presented_index_ = current_swapchain_index;
     (*contextPresentCallback)(passDescriptor,
                               (id<MTLRenderPipelineState>)metal_render_pipeline_,
                               m_defaultFramebufferMetalTexture[current_swapchain_index].texture,

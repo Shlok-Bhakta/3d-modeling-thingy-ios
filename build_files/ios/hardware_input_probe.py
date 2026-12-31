@@ -170,6 +170,19 @@ def sample_impl():
         if options.get('number_field'):
             number_field = True
             view_context()[0].tag_redraw()
+        if 'tool' in options:
+            area, region = view_context()
+            if options['tool'].startswith('builtin.knife') and bpy.context.object.mode != 'EDIT':
+                bpy.ops.object.mode_set(mode='EDIT')
+            with bpy.context.temp_override(window=window, area=area, region=region):
+                bpy.ops.wm.tool_set_by_id(name=options['tool'])
+        if 'cursor' in options:
+            window.cursor_modal_set(options['cursor'])
+        if 'background' in options:
+            space = view_context()[0].spaces.active
+            space.shading.background_type = 'VIEWPORT'
+            space.shading.background_color = [options['background']] * 3
+            space.overlay.show_overlays = False
         if options.get('preferences'):
             bpy.context.preferences.active_section = 'INPUT'
             bpy.ops.screen.userpref_show('INVOKE_DEFAULT')

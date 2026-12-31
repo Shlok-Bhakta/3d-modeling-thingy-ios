@@ -29,7 +29,9 @@ The default cases cover:
 - Three consecutive real Preferences checkbox clicks, each with one press and release and a persistent value change.
 - Overlapping left/right holds and independent releases.
 - The native Preferences close button without a second click reaching Blender, followed by fresh main-loop ticks.
-- The custom app arrow, system tracking, and agreement between native pointer and Blender hit coordinates, both normally and during Cycles viewport startup.
+- The system pointer's shape over the viewport, both kinds of editor edges, and a number field.
+- The finger cursor's shape there and for toolbar tools, its light and dark versions, a slow nudge, and stopping at the top edge.
+- The iPadOS arrow, system tracking, and agreement between native pointer and Blender hit coordinates, both normally and during Cycles viewport startup.
 - Reduced idle display callbacks, live timers, and restoration of the maximum display rate on input.
 - Dragging the edge between the 3D Viewport and the Outliner/Properties column with the mouse, both ways, without restarting Blender.
 - The same two-finger touch orbit with Touchpad Scroll Direction set to Traditional and to Natural. The preference changes hardware trackpad orbit, which the simulator cannot send, so this guards the touchscreen side.
@@ -50,7 +52,7 @@ dimensions before input. The independent GameController observer's raw axes are
 normalized to the scene orientation; UIKit already delivers view-oriented scroll.
 
 Normal pointing follows UIKit's absolute coordinates and the iPad tracking and
-acceleration settings. The system compositor draws the app's arrow path. A real
+acceleration settings. The system compositor draws the pointer. A real
 system pointer cannot be warped by Blender, so the harness moves the HID mouse
 to each target and observes its actual position. Blender's captured tools use
 relative GameController input. Finger and Pencil input keep their existing paths.

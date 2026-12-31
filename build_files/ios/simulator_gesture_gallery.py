@@ -63,11 +63,6 @@ def assert_outcome(before: dict, after: dict, expectations: dict) -> None:
             raise AssertionError(f'{field} changed unexpectedly')
     if 'selected' in expectations and expectations['selected'] not in after['selected']:
         raise AssertionError('target object was not selected')
-    wrap = expectations.get('wrap')
-    if wrap:
-        axis, size = (0, after['width']) if wrap == 'x' else (1, after['height'])
-        if not before['pointer'][axis] > size * .9 or not after['pointer'][axis] < size * .5:
-            raise AssertionError(f'cursor did not wrap across the {wrap} edge')
     if after['t'] <= before['t']:
         raise AssertionError('the main loop did not produce a fresh state sample')
 

@@ -8,6 +8,9 @@
 
 #include "GHOST_IOSVirtualPointer.hh"
 
+#include "GHOST_ContextIOS.hh"
+#include "GHOST_IOSCursorView.hh"
+#include "GHOST_IOSPointerSettings.hh"
 #include "GHOST_IOSTouchMode.hh"
 #include "GHOST_SystemIOS.hh"
 #include "GHOST_WindowIOS.hh"
@@ -20,38 +23,16 @@
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
 
+#include <algorithm>
 #include <cmath>
-
-@interface GHOSTIOSPointerHider : NSObject <UIPointerInteractionDelegate>
-@property(nonatomic, retain) UIBezierPath *path;
-@property(nonatomic) BOOL hidden;
-@end
-
-@implementation GHOSTIOSPointerHider
-
-- (UIPointerStyle *)pointerInteraction:(UIPointerInteraction *)interaction
-                        styleForRegion:(UIPointerRegion *)region
-{
-  (void)interaction;
-  (void)region;
-  return self.hidden ? [UIPointerStyle hiddenPointerStyle] :
-                       [UIPointerStyle styleWithShape:[UIPointerShape shapeWithPath:self.path]
-                                      constrainedAxes:UIAxisNeither];
-}
-
-- (void)dealloc
-{
-  [_path release];
-  [super dealloc];
-}
-
-@end
+#include <map>
 
 class GHOST_IOSVirtualPointer::Impl {
  public:
   explicit Impl(GHOST_SystemIOS *system) : system_(system)
   {
     state_.setTouchMode(GHOST_IOSTouchMode_active());
+    state_.setSettings(GHOST_IOSPointerSettings_get());
     mice_ = [[NSMutableSet alloc] init];
     const std::weak_ptr<int> lifetime = callback_lifetime_;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
@@ -98,6 +79,13 @@ class GHOST_IOSVirtualPointer::Impl {
             updateCursorLayer();
           }
         }] retain];
+    settings_observer_ = [[center
+        addObserverForName:GHOST_IOSPointerSettingsChanged object:nil
+        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *) {
+          if (!lifetime.expired()) {
+            state_.setSettings(GHOST_IOSPointerSettings_get());
+          }
+        }] retain];
     for (GCMouse *mouse in GCMouse.mice) {
       connectMouse(mouse);
     }
@@ -108,7 +96,7 @@ class GHOST_IOSVirtualPointer::Impl {
     callback_lifetime_.reset();
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (id observer in @[mouse_connect_observer_, mouse_disconnect_observer_, pointer_lock_observer_,
-                          touch_mode_observer_]) {
+                          touch_mode_observer_, settings_observer_]) {
       [center removeObserver:observer];
       [observer release];
     }
@@ -117,7 +105,6 @@ class GHOST_IOSVirtualPointer::Impl {
     }
     [mice_ release];
     detachWindow(window_);
-    [pointer_hider_ release];
   }
 
   bool usesHardwareMouse() const
@@ -235,7 +222,7 @@ class GHOST_IOSVirtualPointer::Impl {
 
   void attachWindow(GHOST_WindowIOS *window)
   {
-    if (window_ == window && cursor_layer_ != nil) {
+    if (window_ == window && cursor_view_ != nullptr) {
       state_.setBlenderVisibility(window_->getCursorVisibility());
       grab_mode_ = window_->getCursorGrabMode();
       updateCursorLayer();
@@ -253,40 +240,8 @@ class GHOST_IOSVirtualPointer::Impl {
     state_.setBlenderVisibility(window_->getCursorVisibility());
     grab_mode_ = window_->getCursorGrabMode();
 
-    UIBezierPath *path = [UIBezierPath bezierPath];
-    /* The outside edge of the stroke lands at (0, 0), making the visible tip the hotspot. */
-    [path moveToPoint:CGPointMake(0.75, 0.75)];
-    [path addQuadCurveToPoint:CGPointMake(2.8, 1.25) controlPoint:CGPointMake(1.45, 0.35)];
-    [path addLineToPoint:CGPointMake(24.0, 17.0)];
-    [path addQuadCurveToPoint:CGPointMake(21.5, 21.0) controlPoint:CGPointMake(25.2, 20.0)];
-    [path addLineToPoint:CGPointMake(14.0, 21.0)];
-    [path addLineToPoint:CGPointMake(9.8, 28.0)];
-    [path addQuadCurveToPoint:CGPointMake(5.6, 27.1) controlPoint:CGPointMake(7.1, 30.1)];
-    [path addLineToPoint:CGPointMake(0.5, 3.0)];
-    [path addQuadCurveToPoint:CGPointMake(0.75, 0.75) controlPoint:CGPointMake(0.2, 1.4)];
-    [path closePath];
-
-    cursor_layer_ = [[CAShapeLayer layer] retain];
-    cursor_layer_.path = path.CGPath;
-    cursor_layer_.fillColor = [UIColor colorWithWhite:0.24 alpha:0.98].CGColor;
-    cursor_layer_.strokeColor = [UIColor colorWithWhite:0.78 alpha:0.80].CGColor;
-    cursor_layer_.lineWidth = 1.5;
-    cursor_layer_.lineJoin = kCALineJoinRound;
-    cursor_layer_.lineCap = kCALineCapRound;
-    cursor_layer_.bounds = CGRectMake(0.0, 0.0, 30.0, 32.0);
-    cursor_layer_.anchorPoint = CGPointMake(0.0, 0.0);
-    cursor_layer_.contentsScale = UIScreen.mainScreen.scale;
-    cursor_layer_.shouldRasterize = YES;
-    cursor_layer_.rasterizationScale = UIScreen.mainScreen.scale;
-    cursor_layer_.zPosition = 100000.0;
-    [window_->getView().layer addSublayer:cursor_layer_];
-
-    if (pointer_hider_ == nil) {
-      pointer_hider_ = [[GHOSTIOSPointerHider alloc] init];
-    }
-    pointer_hider_.path = path;
-    pointer_interaction_ = [[UIPointerInteraction alloc] initWithDelegate:pointer_hider_];
-    [window_->getView() addInteraction:pointer_interaction_];
+    cursor_view_ = std::make_unique<GHOST_IOSCursorView>(window_->getView());
+    showCursor();
     updatePointerLockPreference();
     updateCursorLayer();
   }
@@ -297,15 +252,68 @@ class GHOST_IOSVirtualPointer::Impl {
       return;
     }
 
-    if (pointer_interaction_ != nil) {
-      [window_->getView() removeInteraction:pointer_interaction_];
-      [pointer_interaction_ release];
-      pointer_interaction_ = nil;
-    }
-    [cursor_layer_ removeFromSuperlayer];
-    [cursor_layer_ release];
-    cursor_layer_ = nil;
+    cursor_view_.reset();
     window_ = nullptr;
+  }
+
+  /** Each window keeps its own cursor, because Blender only reports changes. */
+  void setCursor(GHOST_WindowIOS *window,
+                 const GHOST_IOSCursorShape shape,
+                 const GHOST_IOSCursorBitmap &bitmap)
+  {
+    cursors_[window] = {shape, bitmap};
+    if (window == window_) {
+      showCursor();
+      updateCursorLayer();
+    }
+  }
+
+  void showCursor()
+  {
+    if (cursor_view_ != nullptr) {
+      const Cursor &cursor = cursors_[window_];
+      cursor_view_->setShape(cursor.shape, cursor.bitmap);
+    }
+  }
+
+  /**
+   * Check whether the content behind the app-drawn cursor is light or dark. The system pointer
+   * does this itself. Reading pixels back costs a little GPU time, so do it at most once per
+   * \a interval, plus once after the last change.
+   */
+  void sampleBackdrop(const double interval)
+  {
+    if (window_ == nullptr || cursor_view_ == nullptr || !cursor_view_->drawn() ||
+        sample_pending_)
+    {
+      return;
+    }
+    sample_pending_ = true;
+    const double delay = std::max(0.0, last_sample_time_ + interval - CACurrentMediaTime());
+    const std::weak_ptr<int> lifetime = callback_lifetime_;
+    dispatch_after(
+        dispatch_time(DISPATCH_TIME_NOW, int64_t(delay * NSEC_PER_SEC)),
+        dispatch_get_main_queue(),
+        ^{
+          if (lifetime.expired()) {
+            return;
+          }
+          sample_pending_ = false;
+          last_sample_time_ = CACurrentMediaTime();
+          /* iOS stops apps that use the GPU in the background. */
+          if (window_ == nullptr || cursor_view_ == nullptr || !cursor_view_->drawn() ||
+              UIApplication.sharedApplication.applicationState != UIApplicationStateActive)
+          {
+            return;
+          }
+          GHOST_WindowIOS *sampled_window = window_;
+          static_cast<GHOST_ContextIOS *>(window_->getContext())
+              ->samplePresentedLuminance(state_.x(), state_.y(), ^(const float luminance) {
+                if (!lifetime.expired() && window_ == sampled_window && cursor_view_ != nullptr) {
+                  cursor_view_->setBackdrop(luminance);
+                }
+              });
+        });
   }
 
   void sendCursorEvent(const GHOST_TabletData &tablet)
@@ -362,16 +370,9 @@ class GHOST_IOSVirtualPointer::Impl {
       return;
     }
 
+    /* Stop at the last pixel, so overshooting a menu at the edge still points at it. */
     window_->getClientBounds(bounds);
-    if (GHOST_IOSInputTuning::pointer_always_wrap &&
-        state_.source() != GHOST_IOSPointerSource::Hardware &&
-        !(state_.touchMode() && state_.source() == GHOST_IOSPointerSource::Finger))
-    {
-      state_.wrapToBounds(bounds.l_, bounds.t_, bounds.r_, bounds.b_, 2.0, true, true);
-    }
-    else {
-      state_.clampToBounds(bounds.l_, bounds.t_, bounds.r_, bounds.b_);
-    }
+    state_.clampToBounds(bounds.l_, bounds.t_, bounds.r_ - 1, bounds.b_ - 1);
     event_x = int32_t(std::lround(state_.x()));
     event_y = int32_t(std::lround(state_.y()));
   }
@@ -409,27 +410,20 @@ class GHOST_IOSVirtualPointer::Impl {
 
   void updateCursorLayer()
   {
-    if (cursor_layer_ == nil || window_ == nullptr) {
+    if (cursor_view_ == nullptr || window_ == nullptr) {
       return;
     }
 
     const CGFloat scale = window_->getWindowScaleFactor();
-    /* The compositor moves the app's arrow using iPad tracking and acceleration.
-     * A second app-rendered arrow would lag behind it when Blender is busy. */
-    const bool system_arrow = state_.source() == GHOST_IOSPointerSource::Hardware &&
-                              usesHardwareMouse() && !usesRelativeMouse();
-    const BOOL hide_system = !system_arrow || !state_.visible() || grab_mode_ == GHOST_kGrabHide;
-    if (pointer_hider_.hidden != hide_system) {
-      pointer_hider_.hidden = hide_system;
-      [pointer_interaction_ invalidate];
-    }
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    cursor_layer_.position = CGPointMake(state_.x() / scale, state_.y() / scale);
-    cursor_layer_.hidden = system_arrow || !state_.visible() || grab_mode_ == GHOST_kGrabHide;
-    [CATransaction commit];
-    window_->modifierBeltCursorMoved(
-        state_.x() / scale, state_.y() / scale, !cursor_layer_.hidden);
+    const CGPoint position = CGPointMake(state_.x() / scale, state_.y() / scale);
+    /* The compositor moves the system pointer using iPad tracking and acceleration.
+     * An app-rendered one would lag behind it when Blender is busy. */
+    const bool system_pointer = state_.source() == GHOST_IOSPointerSource::Hardware &&
+                                usesHardwareMouse() && !usesRelativeMouse();
+    cursor_view_->update(
+        position, state_.visible() && grab_mode_ != GHOST_kGrabHide, system_pointer);
+    window_->modifierBeltCursorMoved(position.x, position.y, cursor_view_->drawn());
+    sampleBackdrop(0.08);
   }
 
   static bool stateButton(const GHOST_TButton button, GHOST_IOSPointerButton &state_button)
@@ -455,14 +449,20 @@ class GHOST_IOSVirtualPointer::Impl {
   /** Time for the button events of a click in progress, or 0 to use the current time. */
   uint64_t click_time_ms_ = 0;
   GHOST_TGrabCursorMode grab_mode_ = GHOST_kGrabDisable;
-  CAShapeLayer *cursor_layer_ = nil;
-  GHOSTIOSPointerHider *pointer_hider_ = nil;
-  UIPointerInteraction *pointer_interaction_ = nil;
+  struct Cursor {
+    GHOST_IOSCursorShape shape = GHOST_IOSCursorShape::Arrow;
+    GHOST_IOSCursorBitmap bitmap;
+  };
+  std::map<GHOST_WindowIOS *, Cursor> cursors_;
+  std::unique_ptr<GHOST_IOSCursorView> cursor_view_;
+  bool sample_pending_ = false;
+  double last_sample_time_ = 0.0;
   NSMutableSet<GCMouse *> *mice_ = nil;
   id mouse_connect_observer_ = nil;
   id mouse_disconnect_observer_ = nil;
   id pointer_lock_observer_ = nil;
   id touch_mode_observer_ = nil;
+  id settings_observer_ = nil;
   std::shared_ptr<int> callback_lifetime_ = std::make_shared<int>(0);
 };
 
@@ -481,6 +481,36 @@ void GHOST_IOSVirtualPointer::attachWindow(GHOST_WindowIOS *window)
 void GHOST_IOSVirtualPointer::detachWindow(GHOST_WindowIOS *window)
 {
   impl_->detachWindow(window);
+  impl_->cursors_.erase(window);
+}
+
+bool GHOST_IOSVirtualPointer::setCursorShape(GHOST_WindowIOS *window,
+                                             const GHOST_TStandardCursor cursor)
+{
+  GHOST_IOSCursorShape shape;
+  if (!GHOST_IOSCursorShape_fromStandard(cursor, shape)) {
+    return false;
+  }
+  impl_->setCursor(window, shape, GHOST_IOSCursorBitmap());
+  return true;
+}
+
+void GHOST_IOSVirtualPointer::setCursorBitmap(GHOST_WindowIOS *window,
+                                              const uint8_t *rgba,
+                                              const int size[2],
+                                              const int hot_spot[2])
+{
+  impl_->setCursor(
+      window,
+      GHOST_IOSCursorShape::Bitmap,
+      GHOST_IOSCursorBitmap::fromRGBA(rgba, size, hot_spot, window->getWindowScaleFactor()));
+}
+
+void GHOST_IOSVirtualPointer::contentChanged(GHOST_WindowIOS *window)
+{
+  if (window == impl_->window_) {
+    impl_->sampleBackdrop(0.25);
+  }
 }
 
 void GHOST_IOSVirtualPointer::beginRelative(const double finger_x, const double finger_y)
@@ -494,6 +524,24 @@ void GHOST_IOSVirtualPointer::beginRelativeAtTime(const double finger_x,
 {
   impl_->state_.beginRelative(finger_x, finger_y, timestamp_seconds);
   impl_->updateCursorLayer();
+}
+
+void GHOST_IOSVirtualPointer::beginRelativePan(const double initial_x,
+                                               const double initial_y,
+                                               const double initial_timestamp_seconds,
+                                               const double finger_x,
+                                               const double finger_y,
+                                               const double timestamp_seconds)
+{
+  impl_->state_.beginRelativePan(
+      initial_x, initial_y, initial_timestamp_seconds, finger_x, finger_y, timestamp_seconds);
+  impl_->sendCursorEvent(GHOST_TABLET_DATA_NONE);
+}
+
+double GHOST_IOSVirtualPointer::relativeGain(const double distance,
+                                             const double elapsed_seconds) const
+{
+  return impl_->state_.relativeGain(distance, elapsed_seconds);
 }
 
 void GHOST_IOSVirtualPointer::moveRelativeTo(const double finger_x,

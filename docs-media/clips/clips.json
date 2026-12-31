@@ -10,7 +10,6 @@
   "cursor-tap-drag": "Tap, press again, and drag to box select with the cursor",
   "cursor-gizmo": "Move the cube by dragging its gizmo with the cursor",
   "cursor-editors": "The editor under the cursor gets the pinch",
-  "cursor-wrap": "The cursor wraps from one edge to the other",
   "orbit": "Orbit with two fingers",
   "pan": "Pan with three fingers",
   "zoom": "Pinch to zoom",

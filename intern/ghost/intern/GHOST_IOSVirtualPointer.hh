@@ -22,8 +22,26 @@ class GHOST_IOSVirtualPointer {
   void attachWindow(GHOST_WindowIOS *window);
   void detachWindow(GHOST_WindowIOS *window);
 
+  /** \return false if iOS has no shape for \a cursor, so Blender supplies its own picture. */
+  bool setCursorShape(GHOST_WindowIOS *window, GHOST_TStandardCursor cursor);
+  void setCursorBitmap(GHOST_WindowIOS *window,
+                       const uint8_t *rgba,
+                       const int size[2],
+                       const int hot_spot[2]);
+  /** \a window showed a new frame, so the cursor may need to turn light or dark. */
+  void contentChanged(GHOST_WindowIOS *window);
+
   void beginRelative(double finger_x, double finger_y);
   void beginRelativeAtTime(double finger_x, double finger_y, double timestamp_seconds);
+  /** Begin with a movement UIKit reported late, see #GHOST_IOSVirtualPointerState. */
+  void beginRelativePan(double initial_x,
+                        double initial_y,
+                        double initial_timestamp_seconds,
+                        double finger_x,
+                        double finger_y,
+                        double timestamp_seconds);
+  /** How far the cursor moves per unit of finger movement that covers \a distance pixels. */
+  double relativeGain(double distance, double elapsed_seconds) const;
   void moveRelativeTo(double finger_x,
                       double finger_y,
                       const GHOST_TabletData &tablet = GHOST_TABLET_DATA_NONE);

@@ -20,6 +20,10 @@ static NSString *geometry_error;
 static NSMutableArray *key_presses;
 static NSString *layout_error;
 
+@interface NSObject (BlenderCursorObserver)
+- (NSString *)systemShapeName;
+@end
+
 static void observe_frame(id renderer, SEL selector, UIView *view)
 {
   frame_count++;
@@ -219,17 +223,25 @@ __attribute__((constructor)) static void observe_hardware(void)
           geometry_error = error.localizedDescription;
         }];
       }
-      BOOL custom_arrow = NO;
+      /* What the user sees: the app-drawn cursor for fingers, the system pointer for mice. */
+      NSMutableDictionary *cursor = [NSMutableDictionary dictionary];
       for (UIWindow *window in scene.windows) {
         if (window.isKeyWindow) {
-          for (id interaction in window.rootViewController.view.interactions) {
+          UIView *canvas = window.rootViewController.view;
+          for (id interaction in canvas.interactions) {
             if ([interaction isKindOfClass:UIPointerInteraction.class]) {
               id delegate = ((UIPointerInteraction *)interaction).delegate;
-              if ([delegate isKindOfClass:NSClassFromString(@"GHOSTIOSPointerHider")] &&
-                  [delegate respondsToSelector:@selector(hidden)]) {
-                custom_arrow = ![[delegate valueForKey:@"hidden"] boolValue] &&
-                               [delegate valueForKey:@"path"] != nil;
+              if ([delegate respondsToSelector:@selector(systemShapeName)]) {
+                cursor[@"system_shape"] = [delegate valueForKey:@"systemShapeName"] ?: @"";
               }
+            }
+          }
+          for (CALayer *layer in canvas.layer.sublayers) {
+            NSString *shape = [layer valueForKey:@"blenderCursorShape"];
+            if (shape != nil) {
+              cursor[@"app_shape"] = layer.hidden ? @"" : shape;
+              cursor[@"app_position"] = @[@(layer.position.x), @(layer.position.y)];
+              cursor[@"app_dark"] = [layer valueForKey:@"blenderCursorDark"] ?: @NO;
             }
           }
         }
@@ -257,7 +269,7 @@ __attribute__((constructor)) static void observe_hardware(void)
                               @"cpu_seconds": @(cpu_seconds),
                               @"active_cores": @(NSProcessInfo.processInfo.activeProcessorCount),
                               @"native_pointer": native_pointer ?: (id)NSNull.null,
-                              @"custom_arrow": @(custom_arrow),
+                              @"cursor": cursor,
                               @"raw_motion_callbacks": @(raw_motion_callbacks),
                               @"frames": @(frame_count),
                               @"preferred_fps": frame_view ? [frame_view valueForKey:@"preferredFramesPerSecond"] : @0,
