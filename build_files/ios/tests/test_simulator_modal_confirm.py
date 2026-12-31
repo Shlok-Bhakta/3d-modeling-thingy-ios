@@ -4,6 +4,7 @@
 
 from pathlib import Path
 import importlib.util
+import math
 import sys
 import unittest
 
@@ -73,6 +74,21 @@ class ModalConfirmHarnessTests(unittest.TestCase):
     def test_cursor_delta_flips_blenders_bottom_left_origin(self) -> None:
         current = {"pointer": [100, 100], "width": 1000, "height": 2000}
         self.assertEqual(harness.cursor_delta(current, [300, 500]), (0.2, -0.2))
+
+    def test_slides_move_at_the_speed_the_cursor_follows_exactly(self) -> None:
+        for delta in ((0.3, -0.2), (0.02, 0.0)):
+            events = harness.slide((0.5, 0.5), delta)
+            points = [event["points"][0] for event in events]
+            distance = math.dist(*((x * harness.SCREEN_POINTS[0], y * harness.SCREEN_POINTS[1])
+                                   for x, y in (points[0], points[-1])))
+            moving = sum(event["wait"] for event in events if event["phase"] == 6)
+            self.assertTrue(120 <= distance / moving <= 160)
+
+    def test_slides_make_up_for_the_distance_before_a_pan(self) -> None:
+        dx, dy = harness.with_pan_slop((0.0, 0.1))
+        self.assertEqual(dx, 0)
+        self.assertAlmostEqual((dy - 0.1) * harness.SCREEN_POINTS[1], harness.PAN_SLOP_POINTS)
+        self.assertEqual(harness.with_pan_slop((0, 0)), (0, 0))
 
     def test_touches_release_every_contact_and_stay_on_screen(self) -> None:
         for events in (harness.tap((0.5, 0.5)), harness.slide((0.4, 0.5), (0.3, -0.2)),

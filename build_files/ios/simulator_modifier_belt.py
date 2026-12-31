@@ -264,10 +264,11 @@ def change_pointer_settings(udid: str, helper: Path, env: dict[str, str], heartb
     if set(centers) != set(SETTINGS_IDS):
         run("xcrun", "simctl", "io", udid, "screenshot", str(output / "pointer-settings.png"))
         return False
-    # At 1x the thumb sits just right of the middle. Pull it past the end.
+    # At 1x the thumb sits just right of the middle. Pull it past the end. An iOS slider ignores
+    # movement until it has picked up the thumb, so rest on it first.
     x, y = centers["blender_pointer_speed"]
     drag = [{"points": [[x + 0.01, y]], "phase": 1, "wait": 0.2}]
-    drag += [{"points": [[x + 0.01 + 0.005 * i, y]], "phase": 6, "wait": 0.03}
+    drag += [{"points": [[x + 0.01 + 0.005 * i, y]], "phase": 6, "wait": 1.0 if i == 1 else 0.03}
              for i in range(1, 41)]
     drag += [{"points": [[x + 0.21, y]], "phase": 2, "wait": 0.5}, {"idle": True, "wait": 0.5}]
     send(drag + tap(centers["blender_pointer_acceleration"], 0.2) + [{"idle": True, "wait": 0.5}])
