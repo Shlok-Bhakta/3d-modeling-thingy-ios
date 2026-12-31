@@ -14,9 +14,27 @@ POINTER_STATE_HEADER = (
 )
 POINTER_SOURCE = REPOSITORY / "intern" / "ghost" / "intern" / "GHOST_IOSVirtualPointer.mm"
 WINDOW_SOURCE = REPOSITORY / "intern" / "ghost" / "intern" / "GHOST_WindowIOS.mm"
+CURSOR_SOURCE = REPOSITORY / "intern" / "ghost" / "intern" / "GHOST_IOSCursorView.mm"
 SYSTEM_SOURCE = REPOSITORY / "intern" / "ghost" / "intern" / "GHOST_SystemIOS.mm"
 GHOST_CMAKE = REPOSITORY / "build_files" / "ios" / "cmake" / "ghost_ios.cmake"
 INPUT_TUNING = REPOSITORY / "intern" / "ghost" / "intern" / "GHOST_IOSInputTuning.hh"
+
+
+def run_harness(test: unittest.TestCase, harness: str) -> None:
+    """Compile and run a C++ program that asserts on the UIKit-free pointer headers."""
+    with tempfile.TemporaryDirectory() as directory:
+        source = Path(directory) / "harness.cc"
+        executable = Path(directory) / "harness"
+        source.write_text(harness)
+        compiled = subprocess.run(
+            ["xcrun", "clang++", "-std=c++17", "-Wall", "-Werror",
+             "-I", str(POINTER_STATE_HEADER.parent), "-I", str(POINTER_STATE_HEADER.parents[1]),
+             "-I", str(REPOSITORY / "intern" / "guardedalloc"),
+             str(source), "-o", str(executable)],
+            capture_output=True, text=True)
+        test.assertEqual(compiled.returncode, 0, compiled.stderr)
+        result = subprocess.run([str(executable)], capture_output=True, text=True)
+        test.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 class GhostVirtualPointerStateTests(unittest.TestCase):
@@ -59,6 +77,9 @@ class GhostVirtualPointerStateTests(unittest.TestCase):
             int main()
             {
               GHOST_IOSVirtualPointerState state;
+              GHOST_IOSPointerSettings settings;
+              settings.acceleration = false;
+              state.setSettings(settings);
               state.initialize(200.0, 100.0, 2.0);
               assert(state.x() == 100.0);
               assert(state.y() == 50.0);
@@ -186,60 +207,157 @@ class GhostVirtualPointerStateTests(unittest.TestCase):
             result = subprocess.run([str(executable)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_velocity_curve_preserves_precision_accelerates_and_is_bounded(self) -> None:
-        harness = textwrap.dedent(
-            r"""
+    def test_velocity_curve_slows_down_for_precision_and_is_bounded(self) -> None:
+        run_harness(self, r"""
             #include "GHOST_IOSVirtualPointerState.hh"
-
+            #undef NDEBUG
             #include <cassert>
-
+            #include <cmath>
+            namespace tuning = GHOST_IOSInputTuning;
             int main()
             {
-              const double slow = GHOST_IOSPointerAcceleration::multiplier(2.0, 0.0, 0.02, 2.0);
-              const double medium = GHOST_IOSPointerAcceleration::multiplier(20.0, 0.0, 0.02, 2.0);
-              const double fast = GHOST_IOSPointerAcceleration::multiplier(80.0, 0.0, 0.02, 2.0);
-              const double extreme =
-                  GHOST_IOSPointerAcceleration::multiplier(10000.0, 0.0, 0.001, 2.0);
+              const auto gain = GHOST_IOSPointerAcceleration::multiplier;
+              assert(gain(0.0) == tuning::pointer_min_multiplier);
+              assert(gain(10.0) == tuning::pointer_min_multiplier);
+              assert(tuning::pointer_min_multiplier < 1.0);
+              assert(std::abs(gain(tuning::pointer_unity_points_per_second) - 1.0) < 1e-9);
+              assert(gain(1e6) == tuning::pointer_max_multiplier);
+              for (double speed = 0.0; speed < 2000.0; speed += 1.0) {
+                assert(gain(speed + 1.0) >= gain(speed));
+                assert(gain(speed + 1.0) - gain(speed) < 0.02 && "the gain must not jump");
+              }
 
-              assert(slow == GHOST_IOSInputTuning::pointer_min_multiplier);
-              assert(medium > slow);
-              assert(fast > medium);
-              assert(fast <= GHOST_IOSInputTuning::pointer_max_multiplier);
-              assert(extreme == GHOST_IOSInputTuning::pointer_max_multiplier);
+              /* One uneven touch report in a slow movement must not kick the cursor. */
+              GHOST_IOSPointerAcceleration acceleration;
+              acceleration.begin();
+              for (int i = 0; i < 20; i++) {
+                acceleration.step(0.4, 0.0, 1.0 / 120.0, 2.0);
+              }
+              const double kick = acceleration.step(10.0, 0.0, 1.0 / 120.0, 2.0);
+              assert(kick < gain(10.0 / 2.0 * 120.0) * 0.8);
+              /* Two reports with one timestamp have no speed of their own. */
+              assert(std::isfinite(acceleration.step(1.0, 0.0, 0.0, 2.0)));
 
               GHOST_IOSVirtualPointerState state;
               state.initialize(2000.0, 1000.0, 2.0);
               state.beginRelative(100.0, 100.0, 1.0);
               state.moveRelativeTo(180.0, 100.0, 1.02);
               assert(state.x() > 1000.0 + 80.0);
-              assert(state.x() <=
-                     1000.0 + 80.0 * GHOST_IOSInputTuning::pointer_max_multiplier);
+              assert(state.x() <= 1000.0 + 80.0 * tuning::pointer_max_multiplier);
               return 0;
             }
-            """
-        )
+        """)
 
-        with tempfile.TemporaryDirectory() as directory:
-            temporary = Path(directory)
-            source = temporary / "virtual_pointer_acceleration_test.cc"
-            executable = temporary / "virtual_pointer_acceleration_test"
-            source.write_text(harness)
-            compile_result = subprocess.run(
-                [
-                    "xcrun",
-                    "clang++",
-                    "-std=c++17",
-                    "-I",
-                    str(POINTER_STATE_HEADER.parent),
-                    str(source),
-                    "-o",
-                    str(executable),
-                ],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(compile_result.returncode, 0, compile_result.stderr)
-            subprocess.run([str(executable)], check=True)
+    def test_settings_scale_the_finger_cursor_but_not_touch_mode(self) -> None:
+        run_harness(self, r"""
+            #include "GHOST_IOSVirtualPointerState.hh"
+            #undef NDEBUG
+            #include <cassert>
+            #include <cmath>
+            double travel(GHOST_IOSPointerSettings settings, bool touch, double distance, double time)
+            {
+              GHOST_IOSVirtualPointerState state;
+              state.initialize(0.0, 0.0, 2.0);
+              state.setSettings(settings);
+              state.setTouchMode(touch);
+              state.beginRelative(0.0, 0.0, 1.0);
+              state.moveRelativeTo(distance, 0.0, 1.0 + time);
+              return state.x();
+            }
+            int main()
+            {
+              GHOST_IOSPointerSettings off;
+              off.acceleration = false;
+              assert(travel(off, false, 300.0, 0.01) == 300.0 && "same distance as the finger");
+              assert(travel(off, false, 2.0, 1.0) == 2.0);
+              GHOST_IOSPointerSettings half = off;
+              half.speed = 0.5;
+              assert(travel(half, false, 300.0, 0.01) == 150.0);
+              GHOST_IOSPointerSettings twice;
+              twice.speed = 2.0;
+              assert(std::abs(travel(twice, false, 50.0, 0.01) -
+                              2.0 * travel(GHOST_IOSPointerSettings(), false, 50.0, 0.01)) < 1e-9);
+              assert(travel(twice, true, 300.0, 0.01) == 300.0 && "touch mode follows the finger");
+
+              /* Damaged settings must not leave a cursor that cannot move. */
+              assert(GHOST_IOSPointerSettings::validSpeed(0.0) == 1.0);
+              assert(GHOST_IOSPointerSettings::validSpeed(-3.0) == 1.0);
+              assert(GHOST_IOSPointerSettings::validSpeed(NAN) == 1.0);
+              assert(GHOST_IOSPointerSettings::validSpeed(100.0) ==
+                     GHOST_IOSPointerSettings::max_speed);
+              return 0;
+            }
+        """)
+
+    def test_a_pan_starts_without_the_distance_uikit_held_back(self) -> None:
+        run_harness(self, r"""
+            #include "GHOST_IOSVirtualPointerState.hh"
+            #undef NDEBUG
+            #include <cassert>
+            int main()
+            {
+              GHOST_IOSVirtualPointerState state;
+              GHOST_IOSPointerSettings settings;
+              settings.acceleration = false;
+              state.setSettings(settings);
+              state.initialize(2000.0, 1000.0, 2.0);
+              const double x = state.x();
+              /* 10 points at 2x: exactly the distance UIKit waits for. */
+              state.beginRelativePan(100.0, 100.0, 1.0, 120.0, 100.0, 1.5);
+              assert(state.x() == x);
+              state.moveRelativeTo(124.0, 100.0, 1.6);
+              assert(state.x() == x + 4.0);
+              state.endRelative();
+              /* A busy app gets a whole swipe as one report. Keep everything past the slop. */
+              state.beginRelativePan(100.0, 100.0, 2.0, 500.0, 100.0, 2.1);
+              assert(state.x() == x + 4.0 + 380.0);
+              return 0;
+            }
+        """)
+
+    def test_each_blender_cursor_has_an_unambiguous_shape(self) -> None:
+        run_harness(self, r"""
+            #include "GHOST_IOSCursorShape.hh"
+            #undef NDEBUG
+            #include <cassert>
+            #include <cstring>
+            GHOST_IOSCursorShape shape(GHOST_TStandardCursor cursor)
+            {
+              GHOST_IOSCursorShape result = GHOST_IOSCursorShape::Bitmap;
+              assert(GHOST_IOSCursorShape_fromStandard(cursor, result));
+              return result;
+            }
+            int main()
+            {
+              assert(shape(GHOST_kStandardCursorDefault) == GHOST_IOSCursorShape::Arrow);
+              assert(shape(GHOST_kStandardCursorLeftRight) == GHOST_IOSCursorShape::LeftRight);
+              assert(shape(GHOST_kStandardCursorUpDown) == GHOST_IOSCursorShape::UpDown);
+              assert(shape(GHOST_kStandardCursorText) == GHOST_IOSCursorShape::TextBeam);
+              /* The arrow tip is where these act. */
+              assert(shape(GHOST_kStandardCursorKnife) == GHOST_IOSCursorShape::ArrowKnife);
+              assert(shape(GHOST_kStandardCursorBlade) == GHOST_IOSCursorShape::ArrowKnife);
+              assert(shape(GHOST_kStandardCursorPencil) == GHOST_IOSCursorShape::ArrowBrush);
+              assert(shape(GHOST_kStandardCursorEraser) == GHOST_IOSCursorShape::ArrowEraser);
+              /* Blender must supply these pictures itself. */
+              GHOST_IOSCursorShape unused;
+              for (GHOST_TStandardCursor cursor : {GHOST_kStandardCursorCustom,
+                                                   GHOST_kStandardCursorSlip,
+                                                   GHOST_kStandardCursorVerticalSplit,
+                                                   GHOST_kStandardCursorLeftHandle})
+              {
+                assert(!GHOST_IOSCursorShape_fromStandard(cursor, unused));
+              }
+              for (int i = 0; i <= int(GHOST_IOSCursorShape::Bitmap); i++) {
+                assert(strlen(GHOST_IOSCursorShape_name(GHOST_IOSCursorShape(i))) > 0);
+              }
+              /* Dark over light content, without flickering around the middle. */
+              assert(GHOST_IOSCursorShape_wantsDark(false, 0.9f));
+              assert(!GHOST_IOSCursorShape_wantsDark(true, 0.1f));
+              assert(!GHOST_IOSCursorShape_wantsDark(false, 0.5f));
+              assert(GHOST_IOSCursorShape_wantsDark(true, 0.5f));
+              return 0;
+            }
+        """)
 
     def test_pointer_bounds_wrap_on_both_axes_and_accumulate_modal_wraps(self) -> None:
         harness = textwrap.dedent(
@@ -367,13 +485,12 @@ class GhostVirtualPointerIntegrationTests(unittest.TestCase):
         ]
         self.assertIn("getInitialTouchTimestamp", recognizer)
         self.assertIn("getTouchTimestamp", recognizer)
-        self.assertIn("beginRelativeAtTime", handler)
         self.assertIn("moveRelativeToAtTime", handler)
         began = handler[handler.index("UIGestureRecognizerStateBegan"):
                         handler.index("UIGestureRecognizerStateChanged")]
         self.assertIn("getScaledInitialTouchPoint", began)
         self.assertIn("getScaledTouchPoint", began)
-        self.assertIn("moveRelativeToAtTime", began)
+        self.assertIn("beginRelativePan", began)
 
     def test_relative_pointer_motion_is_constrained_or_wrapped_in_the_ios_shim(self) -> None:
         source = POINTER_SOURCE.read_text()
@@ -390,18 +507,15 @@ class GhostVirtualPointerIntegrationTests(unittest.TestCase):
         wrap_branch = constraint[:constraint.index("return;")]
         self.assertIn("clampToBounds", wrap_branch)
 
-    def test_ordinary_pointer_motion_always_wraps_around_the_full_window(self) -> None:
-        tuning = INPUT_TUNING.read_text()
+    def test_ordinary_pointer_motion_stops_at_the_window_edges(self) -> None:
         source = POINTER_SOURCE.read_text()
         constraint = source[
             source.index("void constrainCursorForEvent"):
             source.index("void sendButtonEvent")
         ]
         ordinary_branch = constraint[constraint.index("return;") + len("return;") :]
-
-        self.assertIn("pointer_always_wrap = true", tuning)
-        self.assertIn("pointer_always_wrap", ordinary_branch)
-        self.assertIn("wrapToBounds", ordinary_branch)
+        self.assertIn("clampToBounds", ordinary_branch)
+        self.assertNotIn("wrapToBounds", ordinary_branch)
 
     def test_virtual_pointer_advertises_real_cursor_warp_support(self) -> None:
         source = SYSTEM_SOURCE.read_text()
@@ -426,14 +540,27 @@ class GhostVirtualPointerIntegrationTests(unittest.TestCase):
             grab.index("system_ios_->setCursorPosition"),
         )
 
-    def test_cursor_is_rendered_and_the_system_pointer_is_suppressed(self) -> None:
-        source = POINTER_SOURCE.read_text()
+    def test_fingers_get_a_drawn_cursor_and_mice_the_system_pointer(self) -> None:
+        source = CURSOR_SOURCE.read_text()
         self.assertIn("CAShapeLayer", source)
-        self.assertIn("addQuadCurveToPoint", source)
-        self.assertIn("rasterizationScale", source)
+        self.assertIn("systemPointerStyle", source)
+        self.assertIn("beamWithPreferredLength", source)
         self.assertIn("hiddenPointerStyle", source)
-        self.assertNotIn("node editor", source.lower())
-        self.assertNotIn("space_node", source)
+        # Drawing stays out of the input shim, and neither knows about Blender's editors.
+        pointer = POINTER_SOURCE.read_text()
+        self.assertNotIn("CAShapeLayer", pointer)
+        self.assertNotIn("UIBezierPath", pointer)
+        for text in (source, pointer):
+            self.assertNotIn("node editor", text.lower())
+            self.assertNotIn("space_node", text)
+
+    def test_blender_cursor_requests_reach_the_pointer(self) -> None:
+        source = WINDOW_SOURCE.read_text()
+        shape = source[source.index("GHOST_WindowIOS::setWindowCursorShape("):
+                       source.index("GHOST_WindowIOS::getDPIHint")]
+        self.assertIn("virtualPointer()->setCursorShape(this, shape)", shape)
+        self.assertIn("virtualPointer()->setCursorBitmap(this, bitmap, size, hot_spot)", shape)
+        self.assertIn("GHOST_kCapabilityCursorRGBA", SYSTEM_SOURCE.read_text())
 
 
 if __name__ == "__main__":

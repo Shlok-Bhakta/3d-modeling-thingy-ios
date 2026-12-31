@@ -11,6 +11,7 @@
 #include "BLI_fileops.hh"
 #include "BLI_listbase.hh"
 #include "BLI_path_utils.hh"
+#include "BLI_rect.hh"
 #include "BLI_string.hh"
 #include "BLI_timer.hh"
 #include "BLI_utildefines.hh"
@@ -21,6 +22,7 @@
 #include "WM_api.hh"
 
 #include "UI_interface.hh"
+#include "interface_intern.hh"
 
 #include <algorithm>
 #include <cstdint>
@@ -28,7 +30,7 @@
 #include <string>
 
 /* `GHOST_IOSTouchMode.hh`, which is private to GHOST. */
-void GHOST_IOSTouchMode_setDuringSetup(bool during_setup);
+void GHOST_IOSTouchMode_setSetup(bool (*button_at)(double x, double y));
 
 namespace blender {
 
@@ -123,21 +125,46 @@ static bool wm_ios_popup_is_open(const wmWindowManager *wm)
   return false;
 }
 
+/** Whether Quick Setup, or a menu opened from it, has a button here. */
+static bool wm_ios_setup_button_at(const double x, const double y)
+{
+  const wmWindowManager *wm = static_cast<const wmWindowManager *>(G_MAIN->wm.first());
+  const wmWindow *win = wm ? static_cast<const wmWindow *>(wm->windows.first()) : nullptr;
+  if (win == nullptr) {
+    return false;
+  }
+  /* Blender counts from the bottom. */
+  const int2 position(int(x), WM_window_native_pixel_size(win).y - 1 - int(y));
+  rcti rect;
+  BLI_rcti_init(&rect, position.x, position.x + 1, position.y, position.y + 1);
+  for (const ARegion &region : WM_window_get_active_screen(win)->regionbase) {
+    if (region.regiontype != RGN_TYPE_TEMPORARY) {
+      continue;
+    }
+    /* The splash picture is a button too, but pressing it does nothing. */
+    const ui::Button *but = ui::region_but_find_rect_over(&region, &rect);
+    if (but != nullptr && but->type != ui::ButtonType::Image) {
+      return true;
+    }
+  }
+  return false;
+}
+
 static double wm_ios_setup_touch_poll(uintptr_t /*uuid*/, void * /*user_data*/)
 {
-  /* Continue saves the preferences and keeps the splash open, a tap outside only closes it. */
+  /* Continue saves the preferences and keeps the splash open, Esc only closes it. */
   const wmWindowManager *wm = static_cast<const wmWindowManager *>(G_MAIN->wm.first());
   if (wm && !bke::preferences::exists() && wm_ios_popup_is_open(wm)) {
     return 0.1;
   }
-  GHOST_IOSTouchMode_setDuringSetup(false);
+  GHOST_IOSTouchMode_setSetup(nullptr);
   return -1.0;
 }
 
 /**
  * In cursor mode a tap clicks at the cursor, so a new user's tap on Quick Setup's buttons,
- * including the one that turns the cursor off, would miss. Let fingers act directly while it is
- * open. `ios_splash.py` draws the choice.
+ * including the one that turns the cursor off, would miss. Let taps press them while it is open.
+ * `ios_splash.py` draws the choice.
  */
 static void wm_init_ios_setup_touch()
 {
@@ -148,7 +175,7 @@ static void wm_init_ios_setup_touch()
   {
     return;
   }
-  GHOST_IOSTouchMode_setDuringSetup(true);
+  GHOST_IOSTouchMode_setSetup(wm_ios_setup_button_at);
   BLI_timer_register(reinterpret_cast<uintptr_t>(wm_ios_setup_touch_poll),
                      wm_ios_setup_touch_poll,
                      nullptr,

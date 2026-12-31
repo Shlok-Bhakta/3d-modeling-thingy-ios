@@ -69,7 +69,8 @@ class ReleaseDocsSiteTests(unittest.TestCase):
             "Three-finger tap",
             "Three-finger drag",
             "Four-finger tap",
-            "wraps",
+            "stops at the edges",
+            "acceleration",
         ):
             self.assertIn(control, touch)
 

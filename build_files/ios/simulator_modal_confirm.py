@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import plistlib
 import subprocess
@@ -30,6 +31,12 @@ from pathlib import Path
 from simulator_modifier_belt import element_centers
 
 DEVICE_TYPE = "com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5-12GB"
+# The portrait size of that iPad.
+SCREEN_POINTS = (1032, 1376)
+SLIDE_STEP = 0.025
+SLIDE_POINTS_PER_SECOND = 160
+# GHOST_IOSInputTuning::pan_slop_points
+PAN_SLOP_POINTS = 10
 HANDLE = "blender_modifier_belt_handle"
 KEYS = {"escape": "blender_key_escape", "return": "blender_key_return"}
 OPERATORS = {"knife": "MESH_OT_knife_tool", "line": "GREASE_PENCIL_OT_primitive_line"}
@@ -155,20 +162,31 @@ def tap(point: tuple[float, float], wait: float = 0.0) -> list[dict]:
     ]
 
 
-def slide(start: tuple[float, float], delta: tuple[float, float], steps: int = 56,
-          hold: float = 0.0) -> list[dict]:
-    """One finger down at `start`, optionally held still, then moved slowly by `delta`.
+def slide(start: tuple[float, float], delta: tuple[float, float], hold: float = 0.0,
+          screen: tuple[float, float] = SCREEN_POINTS) -> list[dict]:
+    """One finger down at `start`, optionally held still, then moved by `delta`.
 
-    Slow motion stays below the pointer acceleration threshold, so one normalized unit moves the
-    cursor by one window width."""
+    The finger moves at the speed where the cursor follows it exactly. Slower movement is reduced
+    for precision and faster movement goes farther."""
+    distance = math.hypot(delta[0] * screen[0], delta[1] * screen[1])
+    steps = max(1, math.ceil(distance / (SLIDE_POINTS_PER_SECOND * SLIDE_STEP)))
     events = [{"points": [list(start)], "phase": 1, "wait": 0.0}]
     point = list(start)
     for i in range(1, steps + 1):
         point = [start[0] + delta[0] * i / steps, start[1] + delta[1] * i / steps]
         # SimulatorKit can't encode a move with no delay after the touch went down.
-        events.append({"points": [point], "phase": 6, "wait": max(hold, 0.025) if i == 1 else 0.025})
-    events.append({"points": [point], "phase": 2, "wait": 0.025})
+        events.append({"points": [point], "phase": 6,
+                       "wait": max(hold, SLIDE_STEP) if i == 1 else SLIDE_STEP})
+    events.append({"points": [point], "phase": 2, "wait": SLIDE_STEP})
     return events
+
+
+def with_pan_slop(delta: tuple[float, float],
+                  screen: tuple[float, float] = SCREEN_POINTS) -> tuple[float, float]:
+    """Lengthen `delta` by the distance a finger moves before iOS reports a pan."""
+    distance = math.hypot(delta[0] * screen[0], delta[1] * screen[1])
+    factor = 1 + PAN_SLOP_POINTS / distance if distance else 1
+    return delta[0] * factor, delta[1] * factor
 
 
 def cursor_delta(state: dict, target: list[float]) -> tuple[float, float]:
@@ -268,13 +286,13 @@ class Simulator:
                 break
             if attempt == attempts:
                 raise RuntimeError("Blender never received a pointer move from the touch slides")
-            self.send(slide((0.5, 0.5), (0.01, 0.01), steps=6))
+            self.send(slide((0.5, 0.5), (0.02, 0.02)))
             state = self.state(1.0)
         for _ in range(8):
             dx, dy = cursor_delta(state, target)
             if abs(dx * state["width"]) < 12 and abs(dy * state["height"]) < 12:
                 return state
-            dx, dy = max(-0.3, min(0.3, dx)), max(-0.3, min(0.3, dy))
+            dx, dy = with_pan_slop((max(-0.3, min(0.3, dx)), max(-0.3, min(0.3, dy))))
             self.send(slide((0.5 - dx / 2, 0.5 - dy / 2), (dx, dy)))
             state = self.state(0.6)
         raise RuntimeError(f"cursor stopped at {state['pointer']}, aiming for {target}")
@@ -304,7 +322,8 @@ def run_case(sim: Simulator, name: str, output: Path) -> list[str]:
         # Click where the cut starts, move to its end, click again: what a Pencil user does.
         sim.send(tap((0.45, 0.5)))
         start = sim.state(TAP_GAP)
-        sim.send(slide((0.4, 0.5), cursor_delta(start | {"pointer": targets["a"]}, targets["b"])))
+        delta = cursor_delta(start | {"pointer": targets["a"]}, targets["b"])
+        sim.send(slide((0.4, 0.5), with_pan_slop(delta)))
         sim.state(0.6)
         sim.send(tap((0.45, 0.5)))
         started = sim.state(TAP_GAP)

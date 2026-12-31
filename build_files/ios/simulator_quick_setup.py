@@ -7,8 +7,12 @@ A TestFlight tester never found touch mode, so Quick Setup asks for it. The iPho
 room, and the splash used to push Continue off its screen. On a fresh install each time, tapping
 the buttons directly, without aiming the cursor first:
 
-touch:    Touch, then Continue, stores touch mode and the preferences.
-cursor:   Continue alone keeps the cursor and stores the preferences.
+touch:    Touch hides the cursor at once, and Continue stores touch mode and the preferences.
+cursor:   The cursor shows from the start. A tap outside the card leaves it open, and Continue keeps
+          the cursor and stores the preferences.
+aim:      A swipe moves the cursor, and tapping beside the buttons then clicks at the cursor, as it
+          does after setup: first outside the card, which leaves it open, then on Continue. With the
+          cursor somewhere else, a tap on Touch and on Cursor still presses them.
 guide:    How to Use This App opens the browser.
 """
 
@@ -24,16 +28,23 @@ import sys
 import tempfile
 import time
 
+from simulator_modal_confirm import slide, with_pan_slop
 from simulator_modifier_belt import SAFARI, TOUCH_MODE_KEY, tap
 
 HERE = Path(__file__).resolve().parent
+FLOWS = ("touch", "cursor", "aim", "guide")
 DEVICE_TYPE = "com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation"
-# Button centers in the landscape window, from its top-left corner.
+# The landscape window, in points.
+SCREEN_POINTS = (667, 375)
+# Button centers in the window, from its top-left corner.
 TOUCH = (0.622, 0.225)
+CURSOR = (0.52, 0.225)
 CONTINUE = (0.501, 0.808)
 GUIDE = (0.501, 0.944)
 # The splash banner, left of the cube.
 BANNER = (0.2, 0.06)
+# In the 3D Viewport, left of the card.
+OUTSIDE = (0.1, 0.6)
 
 
 def run(*args: str, check: bool = True, **kwargs) -> subprocess.CompletedProcess[str]:
@@ -87,6 +98,42 @@ class QuickSetup:
         self.helper = output / "simulator_gesture_hid"
         run("xcrun", "clang", "-fobjc-arc", "-framework", "Foundation", "-framework", "AppKit",
             str(HERE / "simulator_gesture_hid.m"), "-o", str(self.helper), env=self.env)
+        self.observer = output / "observer.dylib"
+        run("xcrun", "--sdk", "iphonesimulator", "clang", "-target",
+            "arm64-apple-ios18.0-simulator", "-fobjc-arc", "-dynamiclib", "-framework",
+            "Foundation", "-framework", "GameController", "-framework", "UIKit",
+            str(HERE / "tests" / "hardware_input_observer.m"), "-o", str(self.observer))
+
+    def container(self) -> Path:
+        return Path(run("xcrun", "simctl", "get_app_container", self.udid, self.bundle,
+                        "data").stdout.strip())
+
+    def cursor(self) -> tuple[str, tuple[float, float]]:
+        """The shape of the cursor on screen, empty if there is none, and where it is."""
+        state = json.loads((self.container() / "tmp" / "hardware-os.json").read_text())["cursor"]
+        x, y = state["app_position"]
+        return state["app_shape"], (x / SCREEN_POINTS[0], y / SCREEN_POINTS[1])
+
+    def card_open(self) -> bool:
+        return is_banner(self.pixel(BANNER))
+
+    def send(self, events: list[dict]) -> None:
+        run(str(self.helper), self.udid, input=json.dumps(events), env=self.env)
+        time.sleep(1.5)
+
+    def aim(self, target: tuple[float, float]) -> bool:
+        """Swipe until the cursor is on `target`."""
+        for _ in range(8):
+            _, position = self.cursor()
+            delta = [b - a for a, b in zip(position, target)]
+            if all(abs(d * size) < 8 for d, size in zip(delta, SCREEN_POINTS)):
+                return True
+            delta = with_pan_slop([max(-0.4, min(0.4, d)) for d in delta], SCREEN_POINTS)
+            events = slide((0.5 - delta[0] / 2, 0.5 - delta[1] / 2), delta, screen=SCREEN_POINTS)
+            for event in events:
+                event["points"] = [to_device(point) for point in event["points"]]
+            self.send(events)
+        return False
 
     def screenshot(self, name: str) -> Path:
         path = self.output / f"{name}.png"
@@ -99,8 +146,7 @@ class QuickSetup:
         return bmp_pixel(bitmap.read_bytes(), *point)
 
     def tap(self, point: tuple[float, float]) -> None:
-        run(str(self.helper), self.udid, input=json.dumps(tap(to_device(point), 0.2)), env=self.env)
-        time.sleep(1.5)
+        self.send(tap(to_device(point), 0.2))
 
     def safari_running(self) -> bool:
         return SAFARI in run("xcrun", "simctl", "spawn", self.udid, "launchctl", "list").stdout
@@ -115,16 +161,20 @@ class QuickSetup:
     def flow(self, name: str) -> list[str]:
         run("xcrun", "simctl", "uninstall", self.udid, self.bundle, check=False)
         run("xcrun", "simctl", "install", self.udid, str(self.app))
-        run("xcrun", "simctl", "launch", self.udid, self.bundle)
+        run("xcrun", "simctl", "launch", self.udid, self.bundle,
+            env=dict(os.environ, SIMCTL_CHILD_DYLD_INSERT_LIBRARIES=str(self.observer)))
         deadline = time.monotonic() + 180
-        while not is_banner(self.pixel(BANNER)):
+        while not self.card_open():
             if time.monotonic() > deadline:
                 raise RuntimeError("the splash screen did not open")
             time.sleep(1)
         # The first frames after compiling shaders are slow, and a tap could land between them.
         time.sleep(3)
         self.screenshot(f"{name}-setup")
+        problems = []
         browser = False
+        if not self.cursor()[0]:
+            problems.append(f"{name}: Cursor is selected but there is no cursor")
         if name == "guide":
             run("xcrun", "simctl", "terminate", self.udid, SAFARI, check=False)
             if self.safari_running():
@@ -138,13 +188,35 @@ class QuickSetup:
             if name == "touch":
                 self.tap(TOUCH)
                 self.screenshot("touch-picked")
-            self.tap(CONTINUE)
+                if self.cursor()[0]:
+                    problems.append("touch: the cursor is still there after picking Touch")
+            elif name == "cursor":
+                self.tap(OUTSIDE)
+                if not self.card_open():
+                    problems.append("cursor: a tap outside the card closed it")
+            else:
+                if not self.aim(OUTSIDE):
+                    problems.append(f"aim: swiping left the cursor at {self.cursor()}")
+                self.tap(BANNER)
+                self.screenshot("aim-outside")
+                if not self.card_open():
+                    problems.append("aim: a click outside the card closed it")
+                self.tap(TOUCH)
+                if self.cursor()[0]:
+                    problems.append("aim: a tap on Touch missed it")
+                self.tap(CURSOR)
+                if not self.cursor()[0]:
+                    problems.append("aim: a tap on Cursor did not bring the cursor back")
+                self.aim(CONTINUE)
+                self.screenshot("aim-continue")
+            # In `aim` the cursor is already there, so tap somewhere else.
+            self.tap(BANNER if name == "aim" else CONTINUE)
         self.screenshot(f"{name}-after")
-        container = Path(run("xcrun", "simctl", "get_app_container", self.udid, self.bundle,
-                             "data").stdout.strip())
+        container = self.container()
         saved = container / "Documents" / "Settings" / self.version / "config" / "userpref.blend"
         run("xcrun", "simctl", "terminate", self.udid, self.bundle, check=False)
-        return evaluate(name, self.stored_touch_mode(container), saved.exists(), browser)
+        return problems + evaluate(name, self.stored_touch_mode(container), saved.exists(),
+                                   browser)
 
 
 def main() -> int:
@@ -153,7 +225,7 @@ def main() -> int:
     parser.add_argument("--app", required=True, type=Path)
     parser.add_argument("--device", help="UDID of a booted iPhone SE simulator")
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--flow", action="append", choices=("touch", "cursor", "guide"))
+    parser.add_argument("--flow", action="append", choices=FLOWS)
     args = parser.parse_args()
     output = (args.output or Path(tempfile.mkdtemp(prefix="blender-quick-setup-"))).resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -169,7 +241,7 @@ def main() -> int:
             run("xcrun", "simctl", "boot", udid)
             run("xcrun", "simctl", "bootstatus", udid, "-b")
         setup = QuickSetup(args.app.resolve(), udid, output)
-        for flow in args.flow or ("touch", "cursor", "guide"):
+        for flow in args.flow or FLOWS:
             found = setup.flow(flow)
             print(f"{'FAIL' if found else 'PASS'}: {flow}", flush=True)
             problems += found

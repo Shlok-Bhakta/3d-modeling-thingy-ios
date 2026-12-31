@@ -868,3 +868,49 @@ things that a shared library gives for free were missing:
 `simulator_interchange.py --check usd` exports a textured plane in all three
 formats and imports each one back. It also imports the `.usdz` file through the
 file browser, which runs the import on a job thread as a person's import does.
+
+## ADR-0041: Show the cursor Blender asks for, in the style of iPadOS
+
+- Status: accepted; simulator acceptance passes, a physical device is pending
+- Date: 2026-12-31
+
+Issue #95: nothing showed that an editor's edge or a number field can be
+dragged. Blender asks for the right cursor on every platform, but iOS ignored
+the request and always showed one arrow.
+
+`GHOST_IOSCursorShape.hh` now maps each request to a shape and
+`GHOST_IOSCursorView.mm` shows it. iPadOS only has a pointer while a mouse or
+trackpad is connected, so there are two paths:
+
+- A mouse or trackpad gets the system pointer: the iPadOS arrow, its text beam,
+  or a path. The app draws icons itself, because a system pointer can only be a
+  path.
+- The finger cursor is a layer. Its shapes were measured from the iPadOS 27
+  pointer in the Simulator. The other icons are SF Symbols. Cursors without a
+  counterpart use Blender's own pictures.
+
+The place a click lands must be obvious. Knife, brush and eraser therefore keep
+the arrow, whose tip acts, and add an icon beside it. The eyedropper's hot-spot
+is its lowest opaque pixel.
+
+The system pointer turns dark over light content. The finger cursor does the
+same by averaging the 24 points around it in the last frame, at most 12 times a
+second while it moves and 4 times a second otherwise. The GPU copies them
+without blocking. A smaller square turned the cursor dark over a white icon on a
+dark header.
+
+The finger cursor also changed how it moves:
+
+- Below 120 points per second it moves less than the finger, down to 0.4 times.
+  It used to move at least as far.
+- UIKit reports a pan only after about 10 points. That distance is no longer
+  added to the first movement, which made small corrections impossible.
+- It stops at the window's edges. The wrapping from August made it easy to
+  overshoot a menu and land on the other side. Tools that ask Blender for a
+  continuous grab still wrap.
+
+Speed and acceleration are in a popover behind a long press on the Cursor key.
+It is native, like the keys, so Blender's own preferences stay unchanged.
+
+`simulator_hardware_input.py` covers this with the `cursor-shape` and
+`touch-cursor` cases.

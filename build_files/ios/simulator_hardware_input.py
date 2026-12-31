@@ -18,6 +18,7 @@ import time
 HERE = Path(__file__).resolve().parent
 CASES = ('middle', 'gizmos', 'touch', 'keyboard', 'pan', 'zoom', 'wheel', 'wheel-shift',
          'wheel-ctrl', 'wheel-shift-ctrl', 'wheel-alt', 'cursor', 'cursor-load', 'click',
+         'cursor-shape', 'touch-cursor',
          'sidebar', 'preferences', 'idle', 'button-chord', 'text-return', 'area-resize',
          'touch-orbit-direction', 'child-escape', 'touch-mode', 'touch-fast-drag',
          'layout-german', 'layout-french', 'layout-dvorak', 'layout-russian')
@@ -34,7 +35,7 @@ RUSSIAN_LABELS = dict(g='п', y='н', z='я', minus='-')
 # case reproduces the TestFlight report that asks for them to act under the fingers instead,
 # which is what touch mode does.
 OPT_IN_CASES = ('touch-orbit-cursor',)
-TOUCH_CASES = {'touch', 'touch-fast-drag', 'touch-mode', 'touch-orbit-cursor',
+TOUCH_CASES = {'touch', 'touch-cursor', 'touch-fast-drag', 'touch-mode', 'touch-orbit-cursor',
                'touch-orbit-direction'}
 
 
@@ -105,6 +106,36 @@ def vertical_border(areas, left_type='VIEW_3D'):
     top = min(y + height, right[2] + right[4])
     bottom = max(y, right[2])
     return [int((edge + right[1]) / 2), int((top + bottom) / 2)]
+
+
+def horizontal_border(areas, upper_type='VIEW_3D'):
+    """Return the window point on the edge between an area and the one below it."""
+    upper = next(a for a in areas if a[0] == upper_type)
+    _, x, y, width, _height = upper
+    lower = next((a for a in areas if a is not upper and abs(a[2] + a[4] - y) <= 20 and
+                  a[1] < x + width and a[1] + a[3] > x), None)
+    if lower is None:
+        raise RuntimeError(f'no area touches the bottom edge of {upper_type}: {areas}')
+    return [int(x + width / 2), int((y + lower[2] + lower[4]) / 2)]
+
+
+# What the cursor has to look like for each toolbar tool. Knife and brush keep the arrow, whose tip
+# is where the tool acts, and add an icon.
+# The knife enters Edit Mode, where Blender asks for a crosshair unless the tool has its own cursor.
+TOOL_SHAPES = (('builtin.annotate', 'arrow-brush'), ('builtin.annotate_eraser', 'arrow-eraser'),
+               ('builtin.cursor', 'arrow'), ('builtin.knife', 'arrow-knife'),
+               ('builtin.select_box', 'crosshair'))
+
+# Every cursor Blender can ask for. Pictures of its own have no iPadOS counterpart.
+BLENDER_CURSORS = {
+    'DEFAULT': 'arrow', 'WAIT': 'wait', 'CROSSHAIR': 'crosshair', 'MOVE_X': 'left-right',
+    'MOVE_Y': 'up-down', 'KNIFE': 'arrow-knife', 'TEXT': 'text-beam', 'PAINT_BRUSH': 'arrow-brush',
+    'PAINT_CROSS': 'crosshair', 'DOT': 'dot', 'ERASER': 'arrow-eraser', 'HAND': 'hand-open',
+    'HAND_POINT': 'hand-point', 'HAND_CLOSED': 'hand-closed', 'SCROLL_X': 'left-right',
+    'SCROLL_Y': 'up-down', 'SCROLL_XY': 'four-way', 'EYEDROPPER': 'eyedropper',
+    'PICK_AREA': 'bitmap', 'STOP': 'stop', 'COPY': 'arrow', 'CROSS': 'crosshair',
+    'MUTE': 'bitmap', 'ZOOM_IN': 'zoom-in', 'ZOOM_OUT': 'zoom-out',
+}
 
 
 def vertical_wheel_reports(before, samples):
@@ -376,7 +407,9 @@ def exercise(app: Path, device: str, output: Path, case, kind, method, skip_inst
                              if s['platform']['native_pointer']]
                 if not positions or max(positions) - min(positions) < 10:
                     raise RuntimeError('OS pointer did not move through the fixture; invalid HID setup')
-            assert samples[-1]['platform']['custom_arrow'], 'app arrow is not used for system pointing'
+            shown = samples[-1]['platform']['cursor']
+            assert shown.get('system_shape') == 'arrow' and shown.get('app_shape') == '', \
+                f'the iPadOS arrow is not used for system pointing: {shown}'
             native = samples[-1]['platform']['native_pointer']
             expected = [native[0], after['height'] - native[1]]
             assert max(abs(a - b) for a, b in zip(after['pointer'], expected)) <= 3, \
@@ -387,6 +420,88 @@ def exercise(app: Path, device: str, output: Path, case, kind, method, skip_inst
             (output / 'cursor.json').write_text(json.dumps(dict(before=before, after=after,
                                                               samples=samples, result='PASS'), indent=2))
             print('PASS: cursor uses system tracking', flush=True)
+
+        elif case == 'cursor-shape':
+            # #95: the pointer has to show what the thing under it does.
+            failures = []
+            def expect(name, target, expected, key='system_shape'):
+                point_at(target)
+                time.sleep(.3)
+                shown = read_json(platform_file)['cursor']
+                run('xcrun', 'simctl', 'io', device, 'screenshot', output / f'{name}.png')
+                print(f'{name}: {shown}', flush=True)
+                if shown.get(key) != expected:
+                    failures.append(f'{name}: expected {key} {expected}, got {shown}')
+            areas = configure(clear=True)['areas']
+            expect('viewport', center, 'arrow')
+            expect('vertical-edge', vertical_border(areas), 'left-right')
+            expect('horizontal-edge', horizontal_border(areas), 'up-down')
+            expect('viewport-again', center, 'arrow')
+            configure(sidebar=True, number_field=True)
+            x, y, width, height = configure(sidebar_category=True, clear=True)['sidebar']
+            expect('number-field', [int(x + width * .4), int(y + height - 85)], 'left-right')
+            assert not failures, '; '.join(failures)
+            print('PASS: the pointer follows what is under it', flush=True)
+
+        elif case == 'touch-cursor':
+            # The finger cursor: shapes, precise nudges, and screen edges.
+            failures = []
+            width, height = before['width'], before['height']
+            shown = lambda: read_json(platform_file)['cursor']
+            def settle(name):
+                time.sleep(.5)
+                run('xcrun', 'simctl', 'io', device, 'screenshot', output / f'{name}.png')
+                print(f'{name}: {shown()}', flush=True)
+            def expect(name, key, expected):
+                settle(name)
+                if shown().get(key) != expected:
+                    failures.append(f'{name}: expected {key} {expected}, got {shown()}')
+            areas = before['areas']
+            for name, target, shape in (('vertical-edge', vertical_border(areas), 'left-right'),
+                                        ('horizontal-edge', horizontal_border(areas), 'up-down'),
+                                        ('viewport', center, 'arrow')):
+                configure(warp=target, clear=True)
+                expect(name, 'app_shape', shape)
+            for tool, shape in TOOL_SHAPES:
+                configure(tool=tool)
+                configure(warp=[center[0] + 40, center[1]], clear=True)
+                configure(warp=center, clear=True)
+                expect(tool.replace('builtin.', 'tool-'), 'app_shape', shape)
+            # The white ball of the editor menu's icon is small, so it must not turn the cursor dark
+            # on the dark header around it.
+            _, x, y, _, area_height = next(a for a in areas if a[0] == 'VIEW_3D')
+            configure(warp=[x + 58, y + area_height - 22], clear=True)
+            expect('white-icon', 'app_dark', False)
+            for name, value, dark in (('light-background', .95, True), ('dark-background', .02, False)):
+                configure(background=value)
+                configure(warp=[center[0] + 260, center[1] + 200], clear=True)
+                expect(name, 'app_dark', dark)
+            for cursor, shape in BLENDER_CURSORS.items():
+                configure(cursor=cursor)
+                expect(f'cursor-{cursor.lower()}', 'app_shape', shape)
+            configure(cursor='DEFAULT')
+
+            # A slow 16 point nudge. iOS reports nothing for the first 10 points, and the cursor
+            # must not jump by that distance once it does.
+            scale = 2
+            start = [width * .4, height * .5]
+            before = configure(warp=center, clear=True)
+            nudged, _ = replay(finger_drag(start, [start[0] + 16 * scale, start[1]], width, height,
+                                           steps=32) + [dict(idle=True, wait=.3)])
+            moved = (nudged['pointer'][0] - before['pointer'][0]) / scale
+            print(f'16 point nudge moved the cursor {moved} points', flush=True)
+            if not 1 <= moved <= 7:
+                failures.append(f'a slow 16 point nudge moved the cursor {moved} points')
+
+            # Overshooting the top edge stops there instead of coming back at the bottom.
+            before = configure(warp=[center[0], height - 60], clear=True)
+            stopped, _ = replay(finger_drag(start, [start[0], start[1] + 500], width, height,
+                                            steps=20) + [dict(idle=True, wait=.3)])
+            print(f'overshoot ended at {stopped["pointer"]} of {height}', flush=True)
+            if stopped['pointer'][1] < height - 10:
+                failures.append(f'overshooting the top edge wrapped to {stopped["pointer"]}')
+            assert not failures, '; '.join(failures)
+            print('PASS: finger cursor', flush=True)
 
         elif case == 'button-chord':
             before = configure(preferences=True, clear=True)

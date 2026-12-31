@@ -675,7 +675,7 @@ GHOST_TSuccess GHOST_SystemIOS::getButtons(GHOST_Buttons &buttons) const
 }
 GHOST_TCapabilityFlag GHOST_SystemIOS::getCapabilities() const
 {
-  return GHOST_TCapabilityFlag(GHOST_kCapabilityCursorWarp |
+  return GHOST_TCapabilityFlag(GHOST_kCapabilityCursorWarp | GHOST_kCapabilityCursorRGBA |
                                GHOST_kCapabilityGPUReadFrontBuffer |
                                GHOST_kCapabilityOnScreenKeyboard);
 }

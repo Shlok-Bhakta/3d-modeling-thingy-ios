@@ -5,6 +5,7 @@
 #pragma once
 
 #include "GHOST_IOSInputTuning.hh"
+#include "GHOST_IOSPointerSettings.hh"
 
 #include <algorithm>
 #include <cmath>
@@ -30,33 +31,57 @@ struct GHOST_IOSPointerWrapOffset {
 /** Pure acceleration math, kept independent of UIKit so it can be tested directly. */
 class GHOST_IOSPointerAcceleration {
  public:
-  static double multiplier(const double delta_x,
-                           const double delta_y,
-                           const double elapsed_seconds,
-                           const double input_scale)
+  /** \return How far the cursor moves for each point the finger moves at this speed. */
+  static double multiplier(const double points_per_second)
   {
-    if (elapsed_seconds <= 0.0 || input_scale <= 0.0) {
-      return GHOST_IOSInputTuning::pointer_min_multiplier;
+    namespace tuning = GHOST_IOSInputTuning;
+    if (points_per_second < tuning::pointer_unity_points_per_second) {
+      const double factor = smoothstep(tuning::pointer_precise_points_per_second,
+                                       tuning::pointer_unity_points_per_second,
+                                       points_per_second);
+      return tuning::pointer_min_multiplier + (1.0 - tuning::pointer_min_multiplier) * factor;
     }
-
-    const double distance_points = std::hypot(delta_x, delta_y) / input_scale;
-    const double velocity_points_per_second = distance_points / elapsed_seconds;
-    const double acceleration_range =
-        GHOST_IOSInputTuning::pointer_acceleration_full_points_per_second -
-        GHOST_IOSInputTuning::pointer_acceleration_start_points_per_second;
-    const double normalized_velocity = std::clamp(
-        (velocity_points_per_second -
-         GHOST_IOSInputTuning::pointer_acceleration_start_points_per_second) /
-            acceleration_range,
-        0.0,
-        1.0);
-    const double smooth_velocity = normalized_velocity * normalized_velocity *
-                                   (3.0 - 2.0 * normalized_velocity);
-    return GHOST_IOSInputTuning::pointer_min_multiplier +
-           (GHOST_IOSInputTuning::pointer_max_multiplier -
-            GHOST_IOSInputTuning::pointer_min_multiplier) *
-               smooth_velocity;
+    const double factor = smoothstep(tuning::pointer_unity_points_per_second,
+                                     tuning::pointer_acceleration_full_points_per_second,
+                                     points_per_second);
+    return 1.0 + (tuning::pointer_max_multiplier - 1.0) * factor;
   }
+
+  /** Reset at the start of a movement. */
+  void begin()
+  {
+    has_velocity_ = false;
+  }
+
+  /** Add a movement and return its multiplier. */
+  double step(const double delta_x,
+              const double delta_y,
+              const double elapsed_seconds,
+              const double input_scale)
+  {
+    if (elapsed_seconds > 0.0 && input_scale > 0.0) {
+      const double velocity = std::hypot(delta_x, delta_y) / input_scale / elapsed_seconds;
+      const double weight = has_velocity_ ?
+                                1.0 -
+                                    std::exp(
+                                        -elapsed_seconds /
+                                        GHOST_IOSInputTuning::pointer_velocity_smoothing_seconds) :
+                                1.0;
+      velocity_ += (velocity - velocity_) * weight;
+      has_velocity_ = true;
+    }
+    return multiplier(has_velocity_ ? velocity_ : 0.0);
+  }
+
+ private:
+  static double smoothstep(const double low, const double high, const double value)
+  {
+    const double factor = std::clamp((value - low) / (high - low), 0.0, 1.0);
+    return factor * factor * (3.0 - 2.0 * factor);
+  }
+
+  double velocity_ = 0.0;
+  bool has_velocity_ = false;
 };
 
 /** Platform-neutral state for the iOS virtual pointer. */
@@ -78,7 +103,30 @@ class GHOST_IOSVirtualPointerState {
     finger_y_ = finger_y;
     last_relative_time_seconds_ = timestamp_seconds;
     relative_active_ = true;
+    acceleration_.begin();
     source_ = GHOST_IOSPointerSource::Finger;
+  }
+
+  /**
+   * Begin a movement that UIKit reports late, once the finger has left a small circle around where
+   * it landed. Start at the edge of that circle, or the cursor would first jump by its radius. The
+   * rest of the distance counts: a busy app can receive a whole swipe as its first report.
+   */
+  void beginRelativePan(const double initial_x,
+                        const double initial_y,
+                        const double initial_timestamp_seconds,
+                        const double finger_x,
+                        const double finger_y,
+                        const double timestamp_seconds)
+  {
+    const double distance = std::hypot(finger_x - initial_x, finger_y - initial_y);
+    const double slop = GHOST_IOSInputTuning::pan_slop_points * input_scale_;
+    const double factor = distance > slop ? slop / distance : 1.0;
+    beginRelative(initial_x + (finger_x - initial_x) * factor,
+                  initial_y + (finger_y - initial_y) * factor,
+                  initial_timestamp_seconds +
+                      (timestamp_seconds - initial_timestamp_seconds) * factor);
+    moveRelativeTo(finger_x, finger_y, timestamp_seconds);
   }
 
   void moveRelativeTo(const double finger_x, const double finger_y, const double timestamp_seconds)
@@ -90,13 +138,14 @@ class GHOST_IOSVirtualPointerState {
     const double delta_x = finger_x - finger_x_;
     const double delta_y = finger_y - finger_y_;
     /* In touch mode the pointer stays under the finger. */
-    const double multiplier = touch_mode_ ?
-                                  1.0 :
-                                  GHOST_IOSPointerAcceleration::multiplier(
-                                      delta_x,
-                                      delta_y,
-                                      timestamp_seconds - last_relative_time_seconds_,
-                                      input_scale_);
+    double multiplier = 1.0;
+    if (!touch_mode_) {
+      multiplier = settings_.speed;
+      if (settings_.acceleration) {
+        multiplier *= acceleration_.step(
+            delta_x, delta_y, timestamp_seconds - last_relative_time_seconds_, input_scale_);
+      }
+    }
     x_ += delta_x * multiplier;
     y_ += delta_y * multiplier;
     finger_x_ = finger_x;
@@ -104,6 +153,18 @@ class GHOST_IOSVirtualPointerState {
     last_relative_time_seconds_ = timestamp_seconds;
     initialized_ = true;
     source_ = GHOST_IOSPointerSource::Finger;
+  }
+
+  /** The gain for a movement of \a distance pixels that starts now. */
+  double relativeGain(const double distance, const double elapsed_seconds) const
+  {
+    if (touch_mode_) {
+      return 1.0;
+    }
+    GHOST_IOSPointerAcceleration acceleration;
+    return settings_.speed * (settings_.acceleration ?
+                                  acceleration.step(distance, 0.0, elapsed_seconds, input_scale_) :
+                                  1.0);
   }
 
   void endRelative()
@@ -225,7 +286,12 @@ class GHOST_IOSVirtualPointerState {
     blender_visible_ = visible;
   }
 
-  /** Fingers point directly, like the Pencil: no arrow, no acceleration, no edge wrapping. */
+  void setSettings(const GHOST_IOSPointerSettings &settings)
+  {
+    settings_ = settings;
+  }
+
+  /** Fingers point directly, like the Pencil: no arrow and no acceleration. */
   void setTouchMode(const bool enabled)
   {
     touch_mode_ = enabled;
@@ -264,5 +330,7 @@ class GHOST_IOSVirtualPointerState {
   bool relative_active_ = false;
   bool blender_visible_ = true;
   bool touch_mode_ = false;
+  GHOST_IOSPointerAcceleration acceleration_;
+  GHOST_IOSPointerSettings settings_;
   GHOST_IOSPointerSource source_ = GHOST_IOSPointerSource::Finger;
 };

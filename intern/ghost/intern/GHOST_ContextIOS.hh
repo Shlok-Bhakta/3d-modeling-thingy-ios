@@ -136,6 +136,16 @@ class GHOST_ContextIOS : public GHOST_Context {
 
   void metalSwapBuffers();
 
+  /**
+   * Read the average brightness (0 to 1) of a square of the frame on screen, without waiting for
+   * the GPU. \a x, \a y and \a square_size are pixels, and the center is measured from the top
+   * left. \a callback runs on the main thread, or not at all if there is no frame yet.
+   */
+  void samplePresentedLuminance(double x,
+                                double y,
+                                double square_size,
+                                void (^callback)(float luminance));
+
   /** Begin one presentation opportunity owned by an MTKView delegate callback. */
   void beginFrame();
 
@@ -153,6 +163,8 @@ class GHOST_ContextIOS : public GHOST_Context {
   MTLRenderPipelineState *metal_render_pipeline_;
   bool owns_metal_device_;
   bool drawable_presented_in_frame_ = false;
+  /** Index of the texture shown last, or -1 before the first frame. */
+  int presented_index_ = -1;
 
   /** The virtualized default frame-buffer's texture. */
   /**

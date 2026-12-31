@@ -18,6 +18,7 @@
 #import <os/log.h>
 
 #include "GHOST_IOSModifierBelt.hh"
+#include "GHOST_IOSPointerSettings.hh"
 #include "GHOST_IOSTouchMode.hh"
 
 #include <cstdlib>
@@ -510,11 +511,16 @@ static void GHOST_IOSTouchModeButtonUpdate(UIButton *button)
   touch_mode_button_ = [GHOST_IOSBeltButton(
       @"blender_touch_mode",
       @"Touch mode",
-      @"Switches between the finger cursor and acting where you touch") retain];
+      @"Switches between the finger cursor and acting where you touch. Touch and hold for cursor "
+      @"speed and acceleration.") retain];
   touch_mode_button_.hidden = YES;
   [touch_mode_button_ addTarget:self
                          action:@selector(handleTouchMode)
                forControlEvents:UIControlEventTouchUpInside];
+  [touch_mode_button_
+      addGestureRecognizer:[[[UILongPressGestureRecognizer alloc]
+                               initWithTarget:self
+                                       action:@selector(handlePointerSettings:)] autorelease]];
   GHOST_IOSTouchModeButtonUpdate(touch_mode_button_);
 
   help_button_ = [GHOST_IOSBeltButton(
@@ -586,6 +592,13 @@ static void GHOST_IOSTouchModeButtonUpdate(UIButton *button)
 - (void)handleTouchMode
 {
   GHOST_IOSTouchMode_setEnabled(!GHOST_IOSTouchMode_enabled());
+}
+
+- (void)handlePointerSettings:(UILongPressGestureRecognizer *)sender
+{
+  if (sender.state == UIGestureRecognizerStateBegan) {
+    GHOST_IOSPointerSettings_present(touch_mode_button_);
+  }
 }
 
 - (void)handleHelp

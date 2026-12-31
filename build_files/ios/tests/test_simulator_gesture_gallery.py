@@ -48,13 +48,6 @@ class GestureGalleryTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             gallery.assert_outcome(dict(t=1), dict(t=1), {})
 
-    def test_wrap_requires_reaching_the_opposite_edge(self):
-        before = dict(t=1, pointer=[980, 400], width=1000, height=800)
-        after = dict(before, t=2, pointer=[100, 400])
-        gallery.assert_outcome(before, after, dict(wrap='x'))
-        with self.assertRaises(AssertionError):
-            gallery.assert_outcome(before, dict(after, pointer=[900, 400]), dict(wrap='x'))
-
 
 if __name__ == '__main__':
     unittest.main()

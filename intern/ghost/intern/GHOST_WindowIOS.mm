@@ -18,6 +18,7 @@
 #include "GHOST_IOSPencilContact.hh"
 #include "GHOST_IOSTouchMode.hh"
 #include "GHOST_IOSTrackpadPinch.hh"
+#include "GHOST_IOSCursorShape.hh"
 #include "GHOST_IOSVirtualPointer.hh"
 #include "GHOST_SystemIOS.hh"
 
@@ -451,6 +452,8 @@ typedef struct UserInputEvent {
   GHOSTUIHoverGestureRecognizer *hover_gesture_recognizer;
   bool two_finger_hold_active;
   bool touch_drag_active;
+  /** A finger has moved the cursor since the last tap that acted where it landed. */
+  bool cursor_aimed;
   GHOST_IOSTouchTap touch_tap;
   UIPencilInteraction *pencil_interaction;
   UIScreenEdgePanGestureRecognizer *edge_swipe_left;
@@ -729,6 +732,7 @@ static bool modifierForKey(const GHOST_TKey key, GHOST_TModifierKey &modifier)
   tablet_data = GHOST_TABLET_DATA_NONE;
   two_finger_hold_active = false;
   touch_drag_active = false;
+  cursor_aimed = false;
   toolbar_enabled = true;
   toolbar = nil;
   close_window_button = nil;
@@ -1506,8 +1510,10 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
        shouldReceiveTouch:(UITouch *)touch
 {
-  /* In touch mode one finger drags on its own, and two quick taps are a double-click. */
-  if (virtual_pointer != nullptr && virtual_pointer->touchMode() &&
+  /* In touch mode one finger drags on its own, and two quick taps are a double-click. During setup
+   * they can be taps on two buttons. */
+  if (virtual_pointer != nullptr &&
+      (virtual_pointer->touchMode() || GHOST_IOSTouchMode_duringSetup()) &&
       touch.type == UITouchTypeDirect &&
       (gestureRecognizer == double_tap_drag_gesture_recognizer ||
        gestureRecognizer == triple_tap_gesture_recognizer))
@@ -1724,9 +1730,9 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
   }
 
   const UITouchType touch_type = [sender getTouchType];
+  const CGPoint point = [sender getScaledTouchPoint:window];
   GHOST_TabletData click_tablet = GHOST_TABLET_DATA_NONE;
   if (touch_type == UITouchTypePencil || touch_type == UITouchTypeIndirectPointer) {
-    const CGPoint point = [sender getScaledTouchPoint:window];
     const GHOST_IOSPointerSource source = touch_type == UITouchTypePencil ?
                                               GHOST_IOSPointerSource::Pencil :
                                               GHOST_IOSPointerSource::Hardware;
@@ -1735,8 +1741,10 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
     }
     virtual_pointer->moveAbsolute(point.x, point.y, source, click_tablet);
   }
-  else if (virtual_pointer->touchMode()) {
-    const CGPoint point = [sender getScaledTouchPoint:window];
+  else if (virtual_pointer->touchMode() ||
+           GHOST_IOSTouchMode_tapsDirectly(point.x, point.y, cursor_aimed))
+  {
+    cursor_aimed = false;
     double x = point.x;
     double y = point.y;
     touch_tap.snap(x, y, [sender getTouchTimestamp], window->getWindowScaleFactor());
@@ -1774,8 +1782,10 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
   virtual_pointer->beginRelativeAtTime(start.x, start.y, start_time);
   virtual_pointer->button(GHOST_kButtonMaskLeft, true);
   const double distance = std::hypot(end.x - start.x, end.y - start.y);
+  /* Blender's threshold applies to the cursor, which moves less than a slow finger. */
   const double first_step = GHOST_IOSInputTuning::drag_first_step_points *
-                            window->getWindowScaleFactor();
+                            window->getWindowScaleFactor() /
+                            virtual_pointer->relativeGain(distance, end_time - start_time);
   if (distance > first_step) {
     const double factor = first_step / distance;
     virtual_pointer->moveRelativeToAtTime(start.x + (end.x - start.x) * factor,
@@ -1884,11 +1894,13 @@ static GHOST_TModifierKey IOS_belt_modifier_key(const GHOST_IOSModifier modifier
                            at:[sender getTouchTimestamp]];
       return;
     }
-    virtual_pointer->beginRelativeAtTime(initial_touch_point.x,
-                                         initial_touch_point.y,
-                                         [sender getInitialTouchTimestamp]);
-    virtual_pointer->moveRelativeToAtTime(
-        touch_point.x, touch_point.y, [sender getTouchTimestamp]);
+    cursor_aimed = true;
+    virtual_pointer->beginRelativePan(initial_touch_point.x,
+                                      initial_touch_point.y,
+                                      [sender getInitialTouchTimestamp],
+                                      touch_point.x,
+                                      touch_point.y,
+                                      [sender getTouchTimestamp]);
   }
 
   if (sender.state == UIGestureRecognizerStateChanged) {
@@ -2913,6 +2925,7 @@ void GHOST_WindowIOS::flushDeferredSwapBuffers()
 
   GHOST_ContextIOS *context = reinterpret_cast<GHOST_ContextIOS *>(getContext());
   context->swapBufferRelease();
+  system_ios_->virtualPointer()->contentChanged(this);
 }
 
 void GHOST_WindowIOS::beginFrame()
@@ -3175,23 +3188,25 @@ GHOST_TSuccess GHOST_WindowIOS::setWindowCursorGrab(GHOST_TGrabCursorMode mode)
   return GHOST_kSuccess;
 }
 
-GHOST_TSuccess GHOST_WindowIOS::setWindowCursorShape(GHOST_TStandardCursor /*shape*/)
+GHOST_TSuccess GHOST_WindowIOS::setWindowCursorShape(GHOST_TStandardCursor shape)
 {
-  return GHOST_kSuccess;
+  return system_ios_->virtualPointer()->setCursorShape(this, shape) ? GHOST_kSuccess :
+                                                                      GHOST_kFailure;
 }
 
-GHOST_TSuccess GHOST_WindowIOS::hasCursorShape(GHOST_TStandardCursor /*shape*/)
+GHOST_TSuccess GHOST_WindowIOS::hasCursorShape(GHOST_TStandardCursor cursor)
 {
-  return GHOST_kSuccess;
+  GHOST_IOSCursorShape shape;
+  return GHOST_IOSCursorShape_fromStandard(cursor, shape) ? GHOST_kSuccess : GHOST_kFailure;
 }
 
-GHOST_TSuccess GHOST_WindowIOS::setWindowCustomCursorShape(const uint8_t * /*bitmap*/,
+GHOST_TSuccess GHOST_WindowIOS::setWindowCustomCursorShape(const uint8_t *bitmap,
                                                            const uint8_t * /*mask*/,
-                                                           const int /*size*/[2],
-                                                           const int /*hot_spot*/[2],
-                                                           bool /*canInvertColor*/)
+                                                           const int size[2],
+                                                           const int hot_spot[2],
+                                                           bool /*can_invert_color*/)
 {
-  /* Passthrough for iOS. */
+  system_ios_->virtualPointer()->setCursorBitmap(this, bitmap, size, hot_spot);
   return GHOST_kSuccess;
 }
 

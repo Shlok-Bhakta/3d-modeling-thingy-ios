@@ -16,6 +16,8 @@ the touches with real timing. The recorded presses must show:
 6. a click under the finger, not at the cursor, once touch mode is on,
 
 and the belt must remember the corner it was dragged to and the touch mode choice.
+Before step 6 the Cursor key is held to change the cursor's speed and acceleration.
+That must neither switch touch mode nor click in Blender.
 """
 
 from __future__ import annotations
@@ -133,6 +135,7 @@ BELT_IDS = (
     "blender_touch_mode",
     "blender_help",
 )
+SETTINGS_IDS = ("blender_pointer_speed", "blender_pointer_acceleration", "blender_pointer_reset")
 SAFARI = "com.apple.mobilesafari"
 # A finger tap clicks at the virtual cursor, which starts in the middle of the window.
 VIEWPORT = (0.5, 0.5)
@@ -244,6 +247,34 @@ def touch_segments(centers: dict[str, tuple[float, float]]) -> list[list[dict]]:
         tap(touch_mode, 0.2) + tap(TOUCH_POINT, 0.6),        # 10: under the finger
         tap(handle, 0.2) + drag,                             # collapse, then move
     ]
+
+
+def change_pointer_settings(udid: str, helper: Path, env: dict[str, str], heartbeat: Path,
+                            cursor_key: tuple[float, float], output: Path) -> bool:
+    """Hold the Cursor key, choose the top speed without acceleration, and close the popover."""
+    def send(touches: list[dict]) -> None:
+        wait_responsive(heartbeat)
+        subprocess.run([str(helper), udid], input=json.dumps(touches), text=True, env=env,
+                       check=True)
+
+    send([{"points": [list(cursor_key)], "phase": 1, "wait": 0.2},
+          {"points": [list(cursor_key)], "phase": 2, "wait": 1.0}, {"idle": True, "wait": 1.0}])
+    hierarchy = json.loads(run("maestro", "--device", udid, "hierarchy").stdout)
+    centers, _ = element_centers(hierarchy, SETTINGS_IDS)
+    if set(centers) != set(SETTINGS_IDS):
+        run("xcrun", "simctl", "io", udid, "screenshot", str(output / "pointer-settings.png"))
+        return False
+    # At 1x the thumb sits just right of the middle. Pull it past the end. An iOS slider ignores
+    # movement until it has picked up the thumb, so rest on it first.
+    x, y = centers["blender_pointer_speed"]
+    drag = [{"points": [[x + 0.01, y]], "phase": 1, "wait": 0.2}]
+    drag += [{"points": [[x + 0.01 + 0.005 * i, y]], "phase": 6, "wait": 1.0 if i == 1 else 0.03}
+             for i in range(1, 41)]
+    drag += [{"points": [[x + 0.21, y]], "phase": 2, "wait": 0.5}, {"idle": True, "wait": 0.5}]
+    send(drag + tap(centers["blender_pointer_acceleration"], 0.2) + [{"idle": True, "wait": 0.5}])
+    run("xcrun", "simctl", "io", udid, "screenshot", str(output / "pointer-settings.png"))
+    send(tap(VIEWPORT, 0.2) + [{"idle": True, "wait": 1.0}])
+    return True
 
 
 def wait_responsive(heartbeat: Path, steady: float = 3.0, timeout: float = 180.0) -> None:
@@ -361,7 +392,11 @@ def main() -> int:
                         "-o", str(helper)], check=True, env=hid_env)
         segments = touch_segments(centers)
         (output / "touches.json").write_text(json.dumps(segments, indent=1))
-        for segment in segments:
+        settings_opened = False
+        for index, segment in enumerate(segments):
+            if index == len(segments) - 2:
+                settings_opened = change_pointer_settings(
+                    udid, helper, hid_env, heartbeat, centers["blender_touch_mode"], output)
             wait_responsive(heartbeat)
             subprocess.run([str(helper), udid], input=json.dumps(segment), text=True,
                            env=hid_env, check=True)
@@ -379,23 +414,31 @@ def main() -> int:
 
         run("xcrun", "simctl", "terminate", udid, BUNDLE_ID, check=False)
         preferences = container / "Library" / "Preferences" / f"{BUNDLE_ID}.plist"
-        corner = touch_mode = None
+        corner = touch_mode = speed = acceleration = None
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline and corner is None:
             if preferences.exists():
                 stored = plistlib.loads(preferences.read_bytes())
                 corner = stored.get(CORNER_KEY)
                 touch_mode = stored.get(TOUCH_MODE_KEY)
+                speed = stored.get("GHOST_IOSPointerSpeed")
+                acceleration = stored.get("GHOST_IOSPointerAcceleration")
             time.sleep(0.5)
 
         failures = validate(events, corner, touch_mode, touch_click)
+        if not settings_opened:
+            failures.append("holding the Cursor key did not open its settings")
+        elif speed is None or abs(speed - 3) > 0.001 or acceleration is not False:
+            failures.append(f"stored cursor speed {speed} and acceleration {acceleration}, "
+                            "expected 3 and False")
         if not help_opened:
             failures.append("the Help key did not open the browser")
         if failures:
             for failure in failures:
                 print(f"FAIL: {failure}", flush=True)
             return 1
-        print("PASS: latched, locked, combined and released modifiers; touch mode; help; "
+        print("PASS: latched, locked, combined and released modifiers; touch mode; cursor settings; "
+              "help; "
               "corner remembered", flush=True)
         return 0
     finally:

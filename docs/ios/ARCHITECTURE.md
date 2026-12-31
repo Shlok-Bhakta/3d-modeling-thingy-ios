@@ -156,10 +156,12 @@ link to the user guide to Quick Setup, and the link to the regular splash. The
 upstream splash menus are unchanged. The choice is the same one the belt's
 Cursor key switches, reached through the `_ios_touch_mode` Python module.
 
-In cursor mode a direct tap clicks at the cursor and misses the button, so
-`wm_platform_ios.cc` makes fingers act where they land while Quick Setup is
-open. When it closes, the stored choice applies, which is the cursor unless the
-user picked **Touch**. `simulator_quick_setup.py` covers this.
+In cursor mode a tap clicks at the cursor, which new users don't know yet. While
+Quick Setup is open, `wm_platform_ios.cc` therefore lets a tap on a button press
+that button. The cursor still shows and a swipe still moves it, so people see
+what they are choosing. After a swipe, a tap beside the buttons clicks at the
+cursor. Taps outside Quick Setup don't close it on iOS, through one condition in
+`interface_handlers.cc`. `simulator_quick_setup.py` covers this.
 
 A finger jumps to a button without passing over it first. Blender needs one pass
 of its main loop to leave the button of the previous tap and highlight the new

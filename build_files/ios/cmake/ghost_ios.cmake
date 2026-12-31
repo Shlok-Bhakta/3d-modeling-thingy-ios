@@ -6,6 +6,9 @@ list(APPEND SRC
   intern/GHOST_ContextIOS.hh
   intern/GHOST_ContextIOS.mm
   intern/GHOST_EventTouch.hh
+  intern/GHOST_IOSCursorShape.hh
+  intern/GHOST_IOSCursorView.hh
+  intern/GHOST_IOSCursorView.mm
   intern/GHOST_IOSFileAccess.hh
   intern/GHOST_IOSFileAccess.mm
   intern/GHOST_IOSFileDrop.hh
@@ -18,6 +21,8 @@ list(APPEND SRC
   intern/GHOST_IOSModifierBelt.mm
   intern/GHOST_IOSModifierLatch.hh
   intern/GHOST_IOSPencilContact.hh
+  intern/GHOST_IOSPointerSettings.hh
+  intern/GHOST_IOSPointerSettings.mm
   intern/GHOST_IOSSettingsLocation.hh
   intern/GHOST_IOSSettingsLocation.mm
   intern/GHOST_IOSTouchMode.hh
